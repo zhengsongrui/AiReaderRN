@@ -73,3 +73,21 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# ===== 以下为项目补充忽略项 =====
+
+# 环境变量文件（常含密钥/本地配置，严禁提交；保留 .env.example 作为模板）
+.env
+.env.*
+!.env.example
+
+# 编辑器本地配置（团队共享的设置可选择性用 !.vscode/settings.json 放行）
+.vscode/
+
+# 各类日志文件（含 Metro bundler 及运行日志）
+*.log
+
+# Metro 打包器 / Watchman 探针临时文件
+.metro-health-check*
+.metro-*
+*.tsbuildinfo
