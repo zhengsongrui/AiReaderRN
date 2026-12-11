@@ -8,7 +8,7 @@
 
 ## 二、现状核对（已完成）
 
-- V01 结束态就绪：[`App.tsx`](../App.tsx) 为最小根装配（`SafeAreaProvider` + `StatusBar` + 渲染 [`ShelfScreen`](../src/screens/ShelfScreen.tsx:12)）；[`ShelfScreen.tsx`](../src/screens/ShelfScreen.tsx:1) 当前仅"标题 + 空书架引导占位"。
+- V01 结束态就绪：[`App.tsx`](../App.tsx) 为最小根装配（`SafeAreaProvider` + `StatusBar` + 渲染 [`ShelfScreen`](../src/screens/ShelfScreen/index.tsx:37)）；[`ShelfScreen/index.tsx`](../src/screens/ShelfScreen/index.tsx:1) 当前仅"标题 + 空书架引导占位"。
 - 依赖：RN `0.87.1`（新架构）＋ React 19 ＋ TS；无导航库；`safe-area-context` 已装。
 - V02 起点 = V01 结束态；V03（真实数据与导入）起点 = V02 结束态。
 
@@ -30,7 +30,7 @@
 
 ## 四、设计要点
 
-1. **范围收敛在单个文件**：[`ShelfScreen.tsx`](../src/screens/ShelfScreen.tsx:1) 内演进为完整书架静态页；[`App.tsx`](../App.tsx) 不改动（纯增量升版铁律）。卡片行组件是否需要独立成同目录文件，由实现方按"可读性 / 极简"取舍，命名全程一致。
+1. **按页面分文件夹**：页面入口 [`src/screens/ShelfScreen/index.tsx`](../src/screens/ShelfScreen/index.tsx:1) 只保留布局与数据，页面静态样式放 `src/screens/ShelfScreen/styles.ts`；业务子组件 [`modules/ShelfBookRow/index.tsx`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:1) 与其 `styles.ts` 内聚在同名文件夹；共享类型 `ShelfBook` 放 `src/types/book.ts`。样式与类型外置后组件文件保持精简；[`App.tsx`](../App.tsx) 不改动（纯增量升版铁律）。
 2. **虚拟化容器**：用 RN 核心 [`FlatList`](../node_modules/react-native/index.js:59)（内部即 @react-native/virtualized-lists）。V02 传入静态演示数组；`ListEmptyComponent` 承载空态。**V03 直插真实数据 = 替换同一 data 源**，结构无需改动，天然满足"供 V03 直插真实数据"。
 3. **两态数据源（开发期切换）**：模块顶层定义**只读静态演示数组常量**（有书态：若干条假条目，含书名 / 大小字段）；空态即 `data = []`。两态切换采用**模块顶层常量（数组内容）**控制：注释说明"交付保留有书态演示，改回空数组即可预览空态"。**不引入任何运行时开关 / state / props / 环境读取**（0 状态 0 副作用）。
    - 演示条目字段即卡片渲染所需最小字段：书名、大小（显示用，如"2.3 MB"）。字段名由实现方自定（不写命名规则），并与 V03 字段语义衔接。
@@ -45,17 +45,20 @@
 
 | 文件 | 变化 | 职责 |
 |---|---|---|
-| [`src/screens/ShelfScreen.tsx`](../src/screens/ShelfScreen.tsx:1) | 重构扩展 | 完整书架静态页：标题栏 + 虚拟化列表（卡片）＋ 空态 + 底部导入按钮 + 安全区适配 |
+| [`src/screens/ShelfScreen/index.tsx`](../src/screens/ShelfScreen/index.tsx:1) | 重构扩展 | 完整书架静态页：标题栏 + 虚拟化列表（卡片）＋ 空态 + 底部导入按钮 + 安全区适配 |
+| [`src/screens/ShelfScreen/styles.ts`](../src/screens/ShelfScreen/styles.ts:1) | 新增 | 页面静态样式与局部色彩常量 |
+| [`src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:1) | 新增 | 条目卡片行：封面占位 / 书名 / 大小 / 右侧"···" 静态渲染 |
+| [`src/screens/ShelfScreen/modules/ShelfBookRow/styles.ts`](../src/screens/ShelfScreen/modules/ShelfBookRow/styles.ts:1) | 新增 | 条目卡片行静态样式 |
+| [`src/types/book.ts`](../src/types/book.ts:1) | 新增 | 共享 `ShelfBook` 类型 |
 | [`App.tsx`](../App.tsx) | 不动 | 最小根装配（纯增量，不改写旧代码） |
-| （可选）卡片行组件文件 | 新增 | 若拆分则放 `src/screens/` 同目录 |
 
 ## 六、实施步骤（todo）
 
-1. 重构 [`ShelfScreen.tsx`](../src/screens/ShelfScreen.tsx:1)：保留标题栏与安全区适配；以虚拟化列表容器为核心布局，接入空态与有书态两套静态数据源。
+1. 重构 [`ShelfScreen/index.tsx`](../src/screens/ShelfScreen/index.tsx:1)：保留标题栏与安全区适配；以虚拟化列表容器为核心布局，接入空态与有书态两套静态数据源。
 2. 实现条目卡片行版式：封面占位块 / 书名 / 大小 / 右侧"···"，纯静态渲染；全量中文注释。
 3. 实现底部固定"导入"主按钮静态版式（含底部安全区避让）。
 4. 实现空态引导布局；核对两态切换（改演示数据源）分别可预览、改动不崩。
-5. 校验：`npm test`、`npm run lint`、`tsc --noEmit` 全绿（V01 能力仍可用）。
+5. 校验：`npm test`、`npm run lint`、`npx tsc --noEmit` 全绿（V01 能力仍可用）。
 6. 编译运行验证（真机 / 模拟器，由你无线调试确认）：三种版式与 UI 文档一致，切换演示数据不崩。
 
 ## 七、验收口径（对应规格）

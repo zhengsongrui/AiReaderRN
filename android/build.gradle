@@ -4,7 +4,8 @@ buildscript {
         minSdkVersion = 24
         compileSdkVersion = 37
         targetSdkVersion = 36
-        ndkVersion = "27.1.12297006"
+        // 与 op-sqlite 等原生模块保持一致：NDK 27.1 配合 CMake 3.22 在 Windows 上会报 RC 语言错误
+        ndkVersion = "28.2.13676358"
         kotlinVersion = "2.2.0"
     }
     repositories {
