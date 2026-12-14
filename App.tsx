@@ -12,7 +12,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import type { RootStackParamList } from './src/navigation/types';
+import type { RootStackParamList } from './src/navigation/types/navigation.types';
 import ReaderScreen from './src/screens/ReaderScreen';
 import ShelfScreen from './src/screens/ShelfScreen';
 

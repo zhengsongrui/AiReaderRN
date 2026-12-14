@@ -7,22 +7,21 @@
  * - 职责：只做展示与向上抛事件；删除确认与文件删除等业务仍由书架页负责。
  */
 
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ShelfBook } from '../../../../types/book';
+import type { BookMoreSheetProps } from '../../types/shelfBooks.types';
 import { styles } from './styles';
 
-/** 菜单属性：book 为 null 时不展示；onClose 关闭菜单；onDelete 交由书架页弹删除确认 */
-type Props = {
-  book: ShelfBook | null;
-  onClose: () => void;
-  onDelete: (book: ShelfBook) => void;
-};
-
-function BookMoreSheet({ book, onClose, onDelete }: Props) {
+function BookMoreSheet({ book, onClose, onDelete }: BookMoreSheetProps) {
   // 底部安全区：避免菜单"取消"项被 Android 导航栏 / iOS 手势条压住
   const insets = useSafeAreaInsets();
+
+  /** 未实现入口：先关闭菜单再提示，避免 Alert 被 Modal 遮挡 */
+  const showComingSoon = (label: string) => {
+    onClose();
+    Alert.alert(`${label}开发中`, '该功能暂未开放');
+  };
 
   return (
     <Modal
@@ -43,20 +42,20 @@ function BookMoreSheet({ book, onClose, onDelete }: Props) {
             {book?.name ?? ''}
           </Text>
 
-          {/* 自动精校：暂未实现，点击仅关闭菜单 */}
+          {/* 自动精校：暂未实现，点击给出明确提示 */}
           <Pressable
             style={styles.item}
-            onPress={onClose}
+            onPress={() => showComingSoon('自动精校')}
             accessibilityRole="button"
             accessibilityLabel="自动精校"
           >
             <Text style={styles.itemText}>自动精校</Text>
           </Pressable>
 
-          {/* AI精校：暂未实现，点击仅关闭菜单 */}
+          {/* AI精校：暂未实现，点击给出明确提示 */}
           <Pressable
             style={styles.item}
-            onPress={onClose}
+            onPress={() => showComingSoon('AI精校')}
             accessibilityRole="button"
             accessibilityLabel="AI精校"
           >

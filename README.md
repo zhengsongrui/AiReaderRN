@@ -1,5 +1,89 @@
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
+## 目录结构
+
+```
+AiReaderRN/
+├── App.tsx                     # 应用入口，挂载导航
+├── index.js                    # RN 注册入口
+├── __tests__/                  # Jest 单元测试
+├── android/                    # Android 原生工程
+├── ios/                        # iOS 原生工程
+├── dev_docs/                   # 开发流程与功能规格文档（仅参考）
+├── plans/                      # 实现方案文档
+├── .roo/rules/                 # 项目编码规则
+└── src/
+    ├── db/                     # SQLite 仓库层（书签、解析结果、阅读进度、外观设置）
+    │   └── types/              # 数据库读写类型
+    │       └── parsedBook.types.ts
+    ├── hooks/                  # 跨页面共用的 Hook
+    │   └── useBookParseState.ts
+    ├── navigation/
+    │   └── types/
+    │       └── navigation.types.ts   # 路由参数表
+    ├── screens/                # 页面（每页含 hooks/、types/ 与 modules/）
+    │   ├── ShelfScreen/        # 书架页
+    │   │   ├── index.tsx
+    │   │   ├── styles.ts
+    │   │   ├── hooks/          # 页面专属 Hook
+    │   │   │   └── useShelfBooks.ts
+    │   │   ├── types/          # 页面业务类型
+    │   │   │   └── shelfBooks.types.ts
+    │   │   └── modules/        # 页面内部组件
+    │   │       ├── BookMoreSheet/
+    │   │       └── ShelfBookRow/
+    │   └── ReaderScreen/       # 阅读页
+    │       ├── index.tsx
+    │       ├── styles.ts
+    │       ├── hooks/          # 页面专属 Hook
+    │       │   ├── useBodyTapGesture.ts
+    │       │   ├── useBookmarks.ts
+    │       │   ├── useChapterContent.ts
+    │       │   ├── useReaderSettings.ts
+    │       │   └── useReadingProgress.ts
+    │       ├── types/          # 页面业务类型（按业务拆分）
+    │       │   ├── bodyList.types.ts
+    │       │   ├── bodyTapGesture.types.ts
+    │       │   ├── bookmarks.types.ts
+    │       │   ├── catalog.types.ts
+    │       │   ├── chapterContent.types.ts
+    │       │   ├── paragraph.types.ts
+    │       │   ├── readerActions.types.ts
+    │       │   ├── readerSettings.types.ts
+    │       │   └── readingProgress.types.ts
+    │       └── modules/        # 页面内部组件（操作栏、抽屉、页眉页脚等）
+    │           ├── ReaderActionBar/
+    │           ├── ReaderDrawer/
+    │           ├── ReaderFooter/
+    │           ├── ReaderHeader/
+    │           ├── ReaderHint/
+    │           ├── ReaderParagraph/
+    │           └── ReaderSettingsSheet/
+    ├── services/               # 纯 JS 业务逻辑，按场景归类
+    │   ├── common/             # 多场景共用（书键、解析状态、文本解析）
+    │   │   └── parse/
+    │   │       └── types/
+    │   │           └── parse.types.ts   # 流式解析 API 类型
+    │   ├── reader/             # 阅读页（分章、排版、锚点、书签文本、外观设置）
+    │   └── shelf/              # 书架（扫描、导入、删除、文件工具）
+    └── types/                  # 公共类型（跨业务共用）
+        ├── book.types.ts
+        ├── bookmark.types.ts
+        ├── parse.types.ts
+        └── reader.types.ts
+```
+
+### 目录划分约定
+
+- `src/screens/<页面>/hooks/`：只服务单个页面的 Hook 放在页面内，避免顶层 `hooks` 膨胀。
+- `src/hooks/`：仅存放被两个及以上页面共用的 Hook（如 `useBookParseState`）。
+- `src/services/<场景>/`：不依赖 React 组件的纯函数按使用场景归类；跨场景共用的放 `common/`。
+- `src/screens/<页面>/modules/`：页面内部组件各自独立目录，组件与样式文件成对出现。
+- `src/types/*.types.ts`：仅被两个及以上业务使用的类型才放最外层公共 `types`。
+- `src/screens/<页面>/types/`：页面专属类型放页面内，并按业务拆分（如 `bookmarks.types.ts`），不按 hooks / components 分层。
+- `src/db/types/`、`src/services/<场景>/types/`：仅服务该业务内部的类型放业务目录下。
+- 类型文件统一使用 `.types.ts` 后缀；单文件私有的类型（如 `Utf8Check`）不强制外提。
+
 # Getting Started
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.

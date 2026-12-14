@@ -1,0 +1,81 @@
+/**
+ * 阅读外观设置仓储单元测试
+ *
+ * 覆盖：设置读取映射 / 无记录返回 null、UPSERT 的 SQL 与参数组装。
+ * 数据库连接用假实现替换，不依赖原生 SQLite。
+ */
+
+import {
+  loadReaderSettings,
+  saveReaderSettings,
+} from '../src/db/readerSettingsRepo';
+
+/** 假连接上的 execute；mock 前缀便于 jest.mock 工厂引用 */
+const mockExecute = jest.fn();
+
+jest.mock('../src/db', () => ({
+  getDb: jest.fn(async () => ({ execute: mockExecute })),
+}));
+
+/** 测试用设置：覆盖全部字段，便于校验列顺序 */
+const SETTINGS = {
+  backgroundColor: '#F5EFE0',
+  backgroundOpacity: 0.8,
+  fontSize: 18,
+  fontColor: '#000000',
+  lineHeight: 30,
+  paragraphSpacing: 16,
+};
+
+beforeEach(() => {
+  mockExecute.mockReset();
+  mockExecute.mockResolvedValue({ rows: [], rowsAffected: 0 });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+test('有记录时映射为设置对象', async () => {
+  mockExecute.mockResolvedValueOnce({
+    rows: [
+      {
+        background_color: '#F5EFE0',
+        background_opacity: 0.8,
+        font_size: 18,
+        font_color: '#000000',
+        line_height: 30,
+        paragraph_spacing: 16,
+      },
+    ],
+  });
+
+  await expect(loadReaderSettings()).resolves.toEqual(SETTINGS);
+  expect(mockExecute).toHaveBeenCalledWith(
+    expect.stringContaining('FROM reader_settings'),
+    [1],
+  );
+});
+
+test('没有记录时返回 null', async () => {
+  mockExecute.mockResolvedValueOnce({ rows: [] });
+
+  await expect(loadReaderSettings()).resolves.toBeNull();
+});
+
+test('保存设置时覆盖同一行', async () => {
+  await saveReaderSettings(SETTINGS);
+
+  const [sql, params] = mockExecute.mock.calls[0];
+  expect(sql).toContain('INSERT INTO reader_settings');
+  expect(sql).toContain('ON CONFLICT(id) DO UPDATE');
+  expect(params).toEqual([
+    1,
+    '#F5EFE0',
+    0.8,
+    18,
+    '#000000',
+    30,
+    16,
+  ]);
+});

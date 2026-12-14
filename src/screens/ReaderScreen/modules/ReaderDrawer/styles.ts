@@ -2,7 +2,7 @@
  * 左侧抽屉样式
  *
  * - 面板宽度按屏宽比例给，平板用 maxWidth 收住。
- * - 行高固定为 52，与组件内的 CHAPTER_ROW_HEIGHT 保持一致。
+ * - 行高固定为 44，与组件内的 CHAPTER_ROW_HEIGHT 保持一致。
  */
 
 import { StyleSheet } from 'react-native';
@@ -90,12 +90,12 @@ export const styles = StyleSheet.create({
     fontSize: 15,
     color: '#86909C',
   },
-  // 章节行：固定 52 高，供 getItemLayout 精确计算
+  // 章节行：固定 44 高，供 getItemLayout 精确计算
   row: {
-    height: 52,
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   rowActive: {
     backgroundColor: '#F2F3F5',
@@ -113,6 +113,35 @@ export const styles = StyleSheet.create({
   rowTextActive: {
     fontWeight: '600',
     color: '#1D2129',
+  },
+  // 书签行：左侧为跳转区，右侧固定删除按钮
+  bookmarkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#F2F3F5',
+  },
+  bookmarkInfo: {
+    flex: 1,
+    paddingVertical: 12,
+  },
+  bookmarkTitle: {
+    fontSize: 13,
+    color: '#86909C',
+  },
+  bookmarkExcerpt: {
+    marginTop: 4,
+    fontSize: 15,
+    color: '#4E5969',
+  },
+  bookmarkDelete: {
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+  },
+  bookmarkDeleteText: {
+    fontSize: 13,
+    color: '#F53F3F',
   },
   footerHint: {
     paddingVertical: 16,

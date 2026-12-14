@@ -2,12 +2,13 @@
  * 阅读页 · 左侧抽屉（目录 / 书签）
  *
  * - 载体：RN 内置 Modal，遮罩点击、Android 返回键都能关闭，无需引入额外依赖。
- * - 结构：左侧面板 + 顶部两个 tab；目录为虚拟化章节列表，书签本轮只做空态。
- * - 职责：只展示数据并向上抛“关闭 / 点击章节”，不读进度、不判断章首或恢复语义。
+ * - 结构：左侧面板 + 顶部两个 tab；目录为章节列表，书签为本书书签列表。
+ * - 职责：只展示数据并向上抛“关闭 / 点击章节 / 点击或删除书签”，不读进度、不判断恢复语义。
  */
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -17,43 +18,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ParsedChapterSpan } from '../../../../types/book';
+import type { BookmarkRecord } from '../../../../types/bookmark.types';
+import type {
+  DrawerTabButtonProps,
+  DrawerTabKey,
+  ReaderDrawerProps,
+} from '../../types/catalog.types';
 import { styles } from './styles';
 
 /** 章节行固定高度：与 styles.row 的 height 保持一致，供 getItemLayout 使用 */
-const CHAPTER_ROW_HEIGHT = 52;
-
-/** 抽屉内的两个 tab */
-type TabKey = 'catalog' | 'bookmarks';
-
-/** 抽屉属性 */
-type Props = {
-  /** 是否显示 */
-  visible: boolean;
-  /** 已封章的章节列表；解析中时可能继续增长 */
-  chapters: ParsedChapterSpan[];
-  /** 当前正在阅读的章下标，用于高亮与打开时定位 */
-  currentIndex: number;
-  /** 目录是否仍在建立 */
-  building: boolean;
-  /** 建立进度（0-100），仅 building 时有意义 */
-  percent: number;
-  /** 关闭抽屉 */
-  onClose: () => void;
-  /** 点击某一章：只抛下标，由阅读页统一跳章 */
-  onSelectChapter: (index: number) => void;
-};
+const CHAPTER_ROW_HEIGHT = 44;
 
 /** tab 按钮：激活时加粗并显示底部指示条 */
-function TabButton({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) {
+function TabButton({ label, active, onPress }: DrawerTabButtonProps) {
   return (
     <Pressable style={styles.tab} onPress={onPress} accessibilityRole="tab">
       <Text style={[styles.tabText, active && styles.tabTextActive]}>
@@ -71,13 +48,17 @@ function ReaderDrawer({
   currentIndex,
   building,
   percent,
+  bookmarks,
+  bookmarksReady,
   onClose,
   onSelectChapter,
-}: Props) {
+  onSelectBookmark,
+  onRemoveBookmark,
+}: ReaderDrawerProps) {
   // 顶部/底部安全区：面板自身贴边，内容按安全区内缩
   const insets = useSafeAreaInsets();
   // 当前 tab；每次重新打开都回到“目录”
-  const [tab, setTab] = useState<TabKey>('catalog');
+  const [tab, setTab] = useState<DrawerTabKey>('catalog');
   // 目录列表引用：initialScrollIndex 失败时用于兜底滚动
   const listRef = useRef<FlatListInstance>(null);
 
@@ -98,6 +79,18 @@ function ReaderDrawer({
     chapters.length === 0
       ? undefined
       : Math.max(0, Math.min(currentIndex - 2, chapters.length - 1));
+
+  /** 删除书签前二次确认：确认后才向上抛删除事件，避免误触 */
+  const confirmRemoveBookmark = (bookmark: BookmarkRecord) => {
+    Alert.alert('删除书签', bookmark.excerpt, [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => onRemoveBookmark(bookmark),
+      },
+    ]);
+  };
 
   return (
     <Modal
@@ -207,9 +200,48 @@ function ReaderDrawer({
               )}
             </View>
           ) : (
-            // 书签本轮不实现：只给空态，不建立任何存储与交互
-            <View style={[styles.empty, { paddingBottom: insets.bottom }]}>
-              <Text style={styles.emptyText}>暂无书签</Text>
+            <View style={styles.content}>
+              {bookmarks.length === 0 ? (
+                <View style={[styles.empty, { paddingBottom: insets.bottom }]}>
+                  <Text style={styles.emptyText}>
+                    {bookmarksReady ? '暂无书签' : '正在读取书签'}
+                  </Text>
+                </View>
+              ) : (
+                <FlatList
+                  data={bookmarks}
+                  // 章起点 + 句序号唯一确定一条书签
+                  keyExtractor={item =>
+                    `${item.chapterStart}:${item.sentenceIndex}`
+                  }
+                  renderItem={({ item }) => (
+                    <View style={styles.bookmarkRow}>
+                      <Pressable
+                        style={styles.bookmarkInfo}
+                        onPress={() => onSelectBookmark(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`跳转到${item.chapterTitle}的书签`}
+                      >
+                        <Text style={styles.bookmarkTitle} numberOfLines={1}>
+                          {item.chapterTitle}
+                        </Text>
+                        <Text style={styles.bookmarkExcerpt} numberOfLines={1}>
+                          {item.excerpt}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        style={styles.bookmarkDelete}
+                        onPress={() => confirmRemoveBookmark(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel="删除书签"
+                      >
+                        <Text style={styles.bookmarkDeleteText}>删除</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                  contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+                />
+              )}
             </View>
           )}
         </View>

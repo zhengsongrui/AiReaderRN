@@ -20,8 +20,8 @@ import {
   getBookParseState,
   restoreParsedBook,
   startBookParse,
-} from '../src/services/bookParseStore';
-import type { ShelfBook } from '../src/types/book';
+} from '../src/services/common/bookParseStore';
+import type { ShelfBook } from '../src/types/book.types';
 
 // 仓储层不在本文件覆盖，统一替换为空实现，避免依赖原生 SQLite
 jest.mock('../src/db/parsedBookRepo', () => ({

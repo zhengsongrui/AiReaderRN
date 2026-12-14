@@ -8,7 +8,7 @@ import {
   layoutChapter,
   splitParagraphs,
   splitSentences,
-} from '../src/services/books/chapterLayout';
+} from '../src/services/reader/chapterLayout';
 
 describe('splitParagraphs', () => {
   test('只按换行符分段', () => {
@@ -43,12 +43,33 @@ describe('splitSentences', () => {
     expect(splitSentences('“来了。”他说。')).toEqual(['“来了。”', '他说。']);
   });
 
+  test('问号后接引号时断句', () => {
+    expect(splitSentences('“真的吗？”他问。')).toEqual([
+      '“真的吗？”',
+      '他问。',
+    ]);
+  });
+
+  test('单引号与句号组合时断句', () => {
+    expect(splitSentences('‘走吧。’他说。')).toEqual(['‘走吧。’', '他说。']);
+  });
+
+  test('单独的收尾引号不断句', () => {
+    expect(splitSentences('他说“好”然后走了。')).toEqual([
+      '他说“好”然后走了。',
+    ]);
+  });
+
   test('连写终止符只断一次', () => {
     expect(splitSentences('真的吗？！')).toEqual(['真的吗？！']);
   });
 
   test('省略号连写后断句', () => {
     expect(splitSentences('等等……然后')).toEqual(['等等……', '然后']);
+  });
+
+  test('省略号后接引号时断句', () => {
+    expect(splitSentences('“等等……”他说。')).toEqual(['“等等……”', '他说。']);
   });
 
   test('分号也作为断句符', () => {

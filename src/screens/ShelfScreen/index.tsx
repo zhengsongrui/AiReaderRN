@@ -1,30 +1,22 @@
 /**
  * 书架页
  *
- * - 数据源：应用私有目录 books/ 中的 TXT 文件。
+ * - 数据源：应用私有目录 books/ 中的 TXT 文件（扫描与恢复由 useShelfBooks 负责）。
  * - 导入：复制成功后重新扫描目录。
  * - 跳转：点击条目通过路由进入阅读页，本页不持有阅读页任何状态。
+ * - 本文件只做展示：列表、导入栏、更多操作菜单与删除确认。
  */
 
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getDb } from '../../db';
-import {
-  clearBookParse,
-  restoreParsedBook,
-  startBookParse,
-} from '../../services/bookParseStore';
-import type { RootStackParamList } from '../../navigation/types';
-import {
-  deleteBook,
-  importBookFromPicker,
-  listShelfBooks,
-} from '../../services/shelfLibrary';
-import type { ShelfBook } from '../../types/book';
+import { useShelfBooks } from './hooks/useShelfBooks';
+import type { RootStackParamList } from '../../navigation/types/navigation.types';
+import { startBookParse } from '../../services/common/bookParseStore';
+import type { ShelfBook } from '../../types/book.types';
 import BookMoreSheet from './modules/BookMoreSheet';
 import ShelfBookRow from './modules/ShelfBookRow';
 import { styles } from './styles';
@@ -36,59 +28,11 @@ function ShelfScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
-  // null 表示首次扫描未完成，避免空态文案闪烁
-  const [books, setBooks] = useState<ShelfBook[] | null>(null);
+  // 书架数据与导入 / 删除操作
+  const { books, importing, importBook, removeBook } = useShelfBooks();
 
   // 当前打开更多操作菜单的书；null 表示菜单关闭
   const [moreBook, setMoreBook] = useState<ShelfBook | null>(null);
-
-  // 启动时扫描一次私有目录，并恢复已解析书籍的状态
-  useEffect(() => {
-    // 预打开数据库：让建表与迁移在启动阶段就执行，问题提前暴露而不是等首次解析
-    getDb().catch(() => {});
-    listShelfBooks()
-      .then(list => {
-        setBooks(list);
-        // 只查数据库缓存，不重新解析，避免启动时批量占用
-        list.forEach(book => {
-          restoreParsedBook(book);
-        });
-      })
-      .catch(() => Alert.alert('读取书架失败，请稍后重试'));
-  }, []);
-
-  // 点击导入：复制成功后启动解析，再重新扫描目录
-  const handleImport = async () => {
-    try {
-      const imported = await importBookFromPicker();
-      // 用户取消：既不解析也不刷新
-      if (!imported) {
-        return;
-      }
-      // 先置为解析中再扫描，保证列表首次渲染就显示进度
-      startBookParse(imported);
-      setBooks(await listShelfBooks());
-    } catch (error) {
-      Alert.alert(
-        '导入失败',
-        error instanceof Error ? error.message : '请稍后重试',
-      );
-    }
-  };
-
-  // 删除一本书：先删文件，再清解析状态，最后重新扫描列表
-  const handleDelete = async (book: ShelfBook) => {
-    try {
-      await deleteBook(book.id);
-      clearBookParse(book.id);
-      setBooks(await listShelfBooks());
-    } catch (error) {
-      Alert.alert(
-        '删除失败',
-        error instanceof Error ? error.message : '请稍后重试',
-      );
-    }
-  };
 
   // 点击条目：先启动后台解析，再跳转阅读页；解析中也能读到已封章的章节
   const handleOpen = (book: ShelfBook) => {
@@ -101,7 +45,7 @@ function ShelfScreen() {
     setMoreBook(book);
   };
 
-  // 菜单里点"删除"：保持原有逻辑，在菜单之上弹确认框，确认或取消后再关闭菜单
+  // 菜单里点"删除"：在菜单之上弹确认框，确认或取消后再关闭菜单
   const handleRequestDelete = (book: ShelfBook) => {
     Alert.alert(book.name, undefined, [
       { text: '取消', style: 'cancel', onPress: () => setMoreBook(null) },
@@ -110,7 +54,7 @@ function ShelfScreen() {
         style: 'destructive',
         onPress: () => {
           setMoreBook(null);
-          handleDelete(book);
+          removeBook(book);
         },
       },
     ]);
@@ -151,8 +95,14 @@ function ShelfScreen() {
 
       {/* 底部固定"导入"主按钮：点击复制 TXT 到私有目录 */}
       <View style={[styles.importBar, { paddingBottom: insets.bottom + 12 }]}>
-        <Pressable style={styles.importButton} onPress={handleImport}>
-          <Text style={styles.importText}>＋ 导入小说</Text>
+        <Pressable
+          style={styles.importButton}
+          onPress={importBook}
+          disabled={importing}
+        >
+          <Text style={styles.importText}>
+            {importing ? '导入中…' : '＋ 导入小说'}
+          </Text>
         </Pressable>
       </View>
 

@@ -1,0 +1,55 @@
+/**
+ * 阅读页 · 顶栏（返回 / 书名 / 章节计数 / 目录建立进度）
+ *
+ * - 只做展示与向上抛“返回”，不持有任何阅读状态。
+ * - 进度条仅在目录仍在建立（building）时显示，表示目录而非导入进度。
+ * - 顶部 paddingTop 由父组件按安全区传入，避免状态栏 / 刘海遮挡。
+ */
+
+import { Pressable, Text, View, type DimensionValue } from 'react-native';
+
+import type { ReaderHeaderProps } from '../../types/catalog.types';
+import { styles } from './styles';
+
+/** 顶栏：返回 + 书名 + 计数，下方附目录建立进度条 */
+function ReaderHeader({
+  title,
+  counter,
+  onBack,
+  building,
+  percent,
+  topInset,
+}: ReaderHeaderProps) {
+  return (
+    <>
+      <View style={[styles.header, { paddingTop: topInset + 8 }]}>
+        <Pressable
+          hitSlop={8}
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="返回书架"
+        >
+          <Text style={styles.back}>返回</Text>
+        </Pressable>
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={styles.counter}>{counter}</Text>
+      </View>
+
+      {/* 目录建立进度：仅解析未结束时显示 */}
+      {building ? (
+        <View style={styles.progressTrack}>
+          <View
+            style={[
+              styles.progressFill,
+              { width: `${percent}%` as DimensionValue },
+            ]}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+export default ReaderHeader;

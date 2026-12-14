@@ -8,32 +8,13 @@
 
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 
-import type { BookEncoding, ParsedChapterSpan } from '../types/book';
+import type { BookEncoding } from '../types/book.types';
+import type { ParsedChapterSpan } from '../types/parse.types';
+import type {
+  BeginParsedBookInput,
+  ParsedBookRecord,
+} from './types/parsedBook.types';
 import { getDb } from './index';
-
-/** 命中缓存时返回的信息 */
-export type ParsedBookRecord = {
-  /** 解析时识别出的编码 */
-  encoding: BookEncoding;
-};
-
-/** 写入 books 表所需的文件元信息 */
-export type ParsedBookMeta = {
-  /** 书籍键：文件名去掉 .txt */
-  key: string;
-  /** 源文件绝对路径 */
-  path: string;
-  /** 源文件大小 */
-  size: number;
-  /** 源文件最后修改时间，毫秒 */
-  mtime: number;
-};
-
-/** 解析开始时的入参：元信息 + 识别出的编码 */
-export type BeginParsedBookInput = ParsedBookMeta & {
-  /** 识别出的编码 */
-  encoding: BookEncoding;
-};
 
 /** 章节增量写入语句：同一 idx 重复写入时覆盖 */
 const UPSERT_CHAPTER_SQL = `INSERT INTO chapters

@@ -15,18 +15,11 @@ import {
 } from 'react-native';
 
 import { useBookParseState } from '../../../../hooks/useBookParseState';
-import type { ShelfBook } from '../../../../types/book';
+import type { ShelfBookRowProps } from '../../types/shelfBooks.types';
 import { styles } from './styles';
 
-/** 卡片行属性：book 为条目数据，onPress 为整行点击，onPressMore 为"···"点击 */
-type Props = {
-  book: ShelfBook;
-  onPress: (book: ShelfBook) => void;
-  onPressMore: (book: ShelfBook) => void;
-};
-
 /** 卡片行：订阅解析状态，第二行显示进度、失败或文件大小 */
-function ShelfBookRow({ book, onPress, onPressMore }: Props) {
+function ShelfBookRow({ book, onPress, onPressMore }: ShelfBookRowProps) {
   // 只订阅本条目的解析状态，不影响其它行
   const parseState = useBookParseState(book.id);
   const parsing = parseState.status === 'parsing';

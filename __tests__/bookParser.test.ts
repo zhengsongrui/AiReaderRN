@@ -10,16 +10,17 @@
 import { TextEncoder } from 'text-encoding';
 import { fs } from 'react-native-blob-util';
 
-import type { BookEncoding, ParsedChapterSpan } from '../src/types/book';
+import type { BookEncoding } from '../src/types/book.types';
+import type { ParsedChapterSpan } from '../src/types/parse.types';
 import {
   ParseCancelledError,
   parseBookFileStream,
-} from '../src/services/books/bookFileParser';
+} from '../src/services/common/parse/bookFileParser';
 import {
   buildChapterIndex,
   createChapterScanner,
-} from '../src/services/books/chapterIndexBuilder';
-import { detectEncoding } from '../src/services/books/encodingDetector';
+} from '../src/services/common/parse/chapterIndexBuilder';
+import { detectEncoding } from '../src/services/common/parse/encodingDetector';
 
 /** 把 mock 后的 fs 收窄成测试需要的两个方法 */
 const mockedFs = fs as unknown as {

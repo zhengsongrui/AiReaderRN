@@ -1,6 +1,7 @@
 package com.aireaderrn
 
 import android.app.Application
+import com.aireaderrn.tts.TtsPackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -16,6 +17,8 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
+          // 系统 TTS 原生模块是 app 自带代码，必须手动注册
+          add(TtsPackage())
         },
     )
   }

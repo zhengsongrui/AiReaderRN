@@ -10,8 +10,8 @@ import { useCallback, useSyncExternalStore } from 'react';
 import {
   getBookParseState,
   subscribeBookParse,
-} from '../services/bookParseStore';
-import type { BookParseState } from '../types/book';
+} from '../services/common/bookParseStore';
+import type { BookParseState } from '../types/parse.types';
 
 /** 返回某本书当前的解析状态与进度 */
 export function useBookParseState(bookId: string): BookParseState {

@@ -6,7 +6,7 @@
 
 import { fs } from 'react-native-blob-util';
 
-import { deleteBook } from '../src/services/shelfLibrary';
+import { deleteBook } from '../src/services/shelf';
 
 /** 把 mock 后的 fs 收窄成测试需要的 unlink */
 const mockedFs = fs as unknown as { unlink: jest.Mock };

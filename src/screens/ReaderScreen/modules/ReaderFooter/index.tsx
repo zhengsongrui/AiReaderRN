@@ -1,0 +1,43 @@
+/**
+ * 阅读页 · 底部翻章栏（上一章 / 下一章）
+ *
+ * - 只做展示与向上抛翻章事件，边界章节由父组件通过 hasPrev / hasNext 置灰。
+ * - 底部 paddingBottom 由父组件按安全区传入，避免被手势条遮挡。
+ */
+
+import { Pressable, Text, View } from 'react-native';
+
+import type { ReaderFooterProps } from '../../types/catalog.types';
+import { styles } from './styles';
+
+/** 翻章栏：两个按钮平分宽度，边界章节置灰 */
+function ReaderFooter({
+  hasPrev,
+  hasNext,
+  onPrev,
+  onNext,
+  bottomInset,
+}: ReaderFooterProps) {
+  return (
+    <View style={[styles.footer, { paddingBottom: bottomInset + 12 }]}>
+      <Pressable
+        style={[styles.navButton, !hasPrev && styles.navButtonDisabled]}
+        disabled={!hasPrev}
+        onPress={onPrev}
+        accessibilityRole="button"
+      >
+        <Text style={styles.navText}>上一章</Text>
+      </Pressable>
+      <Pressable
+        style={[styles.navButton, !hasNext && styles.navButtonDisabled]}
+        disabled={!hasNext}
+        onPress={onNext}
+        accessibilityRole="button"
+      >
+        <Text style={styles.navText}>下一章</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export default ReaderFooter;

@@ -11,15 +11,16 @@
 import { fs } from 'react-native-blob-util';
 
 import { findParsedBook } from '../src/db/parsedBookRepo';
-import { readChapterText } from '../src/services/books/chapterReader';
-import { decodeFile } from '../src/services/books/textDecoder';
-import type { ParsedChapterSpan, ShelfBook } from '../src/types/book';
+import { readChapterText } from '../src/services/reader/chapterReader';
+import { decodeFile } from '../src/services/common/parse/textDecoder';
+import type { ShelfBook } from '../src/types/book.types';
+import type { ParsedChapterSpan } from '../src/types/parse.types';
 
 jest.mock('../src/db/parsedBookRepo', () => ({
   findParsedBook: jest.fn(),
 }));
 
-jest.mock('../src/services/books/textDecoder', () => ({
+jest.mock('../src/services/common/parse/textDecoder', () => ({
   decodeFile: jest.fn(),
 }));
 

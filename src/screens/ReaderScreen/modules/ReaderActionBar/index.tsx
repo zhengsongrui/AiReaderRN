@@ -1,49 +1,158 @@
 /**
  * 阅读页 · 底部操作栏
  *
- * - 仅在点击正文后显示，当前版本只有“目录”一个入口，其余入口由后续版本追加。
- * - 绝对定位浮层：由父组件通过 bottomOffset 抬高到翻章栏上方，不挤压正文，避免内容重排。
- * - 只负责展示与向上抛“目录”点击，不持有抽屉或章节状态。
+ * - 整条栏贴住屏幕左、右、下三边（底部让出安全区），点正文后自下而上滑入。
+ * - 主栏四个入口：目录 / 书签 / 设置 / 更多，等分宽度并带图标。
+ * - “更多”在栏正上方无缝展开面板（听书 / 缓存 / 精校），目前为示例按钮，点击只提示。
+ * - 面板与主栏同底色，视为同一个模块：圆角只在模块最外层，中间仅一条发丝分割线。
+ * - 只负责展示与向上抛点击，不持有抽屉、章节、书签或设置状态。
  */
 
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Animated, Pressable, Text, View } from 'react-native';
 
+import type { ReaderActionBarProps } from '../../types/readerActions.types';
 import { styles } from './styles';
 
-/** 底部操作栏属性 */
-type Props = {
-  /** 是否显示；隐藏时直接不渲染，避免透明层拦截正文点击 */
-  visible: boolean;
-  /** 浮层底部距屏幕底部的距离，用于避让翻章栏与底部安全区 */
-  bottomOffset: number;
-  /** 点击“目录”入口 */
-  onPressCatalog: () => void;
-};
+/** 更多面板入口：key 决定点击走哪个回调，label / icon 只负责展示 */
+const MORE_ACTIONS = [
+  { key: 'listen', label: '听书', icon: '🎧' },
+  { key: 'cache', label: '缓存', icon: '⬇' },
+  { key: 'proofread', label: '精校', icon: '✨' },
+] as const;
 
-/** 底部操作栏：当前只渲染第一个入口“目录” */
-function ReaderActionBar({ visible, bottomOffset, onPressCatalog }: Props) {
-  // 隐藏时不渲染：既没有透明层，也不需要额外处理 pointerEvents
-  if (!visible) {
-    return null;
-  }
+/** 滑入 / 滑出动画时长（毫秒） */
+const SLIDE_DURATION = 180;
+
+/** 底部操作栏：目录 / 书签 / 设置 / 更多 */
+function ReaderActionBar({
+  visible,
+  bottomInset,
+  onPressCatalog,
+  bookmarked,
+  onPressBookmark,
+  onPressSettings,
+  onPressListen,
+}: ReaderActionBarProps) {
+  /** 显隐进度：0 完全收起，1 完全展开，驱动位移与透明度 */
+  const slide = useRef(new Animated.Value(0)).current;
+  /** 更多面板是否展开 */
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // 显隐切换：整条栏自下而上滑入；收起时顺带关掉更多面板，避免下次展开残留
+  useEffect(() => {
+    Animated.timing(slide, {
+      toValue: visible ? 1 : 0,
+      duration: SLIDE_DURATION,
+      useNativeDriver: true,
+    }).start();
+    if (!visible) {
+      setMoreOpen(false);
+    }
+  }, [slide, visible]);
+
+  /** 示例入口：功能未实现时给出明确提示 */
+  const showComingSoon = (label: string) => {
+    Alert.alert(`${label}开发中`, '该功能暂未开放');
+  };
 
   return (
-    // box-none：容器不拦截触摸，只有内部按钮响应，其余正文区域仍可点击
-    <View
-      pointerEvents="box-none"
-      style={[styles.wrap, { bottom: bottomOffset }]}
+    <Animated.View
+      // 收起时不拦截正文触摸；展开时容器不拦截，只有内部按钮响应
+      pointerEvents={visible ? 'box-none' : 'none'}
+      style={[
+        styles.wrap,
+        {
+          opacity: slide,
+          // 收起时下沉 24，形成从底部滑入的观感
+          transform: [
+            {
+              translateY: slide.interpolate({
+                inputRange: [0, 1],
+                outputRange: [24, 0],
+              }),
+            },
+          ],
+        },
+      ]}
     >
-      <View style={styles.bar}>
+      {/* 更多面板：紧贴主栏顶部展开，不留间距 */}
+      {moreOpen ? (
+        <View style={styles.more}>
+          {MORE_ACTIONS.map(({ key, label, icon }, index) => (
+            <Pressable
+              key={key}
+              style={[styles.moreItem, index > 0 && styles.itemDivider]}
+              onPress={() => {
+                if (key === 'listen') {
+                  // 先收起面板，避免朗读开始后操作层还盖着正文
+                  setMoreOpen(false);
+                  onPressListen();
+                  return;
+                }
+                showComingSoon(label);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+            >
+              <Text style={styles.icon}>{icon}</Text>
+              <Text style={styles.itemText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {/* 主栏：四等分；底部内边距让按钮避开手势条，背景色铺满安全区
+          - 面板收起时由主栏提供模块顶部圆角
+          - 面板展开时改用顶部发丝分割线，与面板同色连成一个模块 */}
+      <View
+        style={[
+          styles.bar,
+          !moreOpen && styles.barTopRounded,
+          moreOpen && styles.barDivider,
+          { paddingBottom: bottomInset },
+        ]}
+      >
         <Pressable
           style={styles.item}
           onPress={onPressCatalog}
           accessibilityRole="button"
           accessibilityLabel="打开目录"
         >
+          <Text style={styles.icon}>☰</Text>
           <Text style={styles.itemText}>目录</Text>
         </Pressable>
+        <Pressable
+          style={[styles.item, styles.itemDivider]}
+          onPress={onPressBookmark}
+          accessibilityRole="button"
+          accessibilityLabel={bookmarked ? '取消书签' : '添加书签'}
+        >
+          <Text style={styles.icon}>🔖</Text>
+          <Text style={styles.itemText}>
+            {bookmarked ? '取消书签' : '添加书签'}
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.item, styles.itemDivider]}
+          onPress={onPressSettings}
+          accessibilityRole="button"
+          accessibilityLabel="阅读设置"
+        >
+          <Text style={styles.icon}>Aa</Text>
+          <Text style={styles.itemText}>设置</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.item, styles.itemDivider]}
+          onPress={() => setMoreOpen(open => !open)}
+          accessibilityRole="button"
+          accessibilityLabel={moreOpen ? '收起更多' : '更多'}
+        >
+          <Text style={styles.icon}>⋯</Text>
+          <Text style={styles.itemText}>{moreOpen ? '收起' : '更多'}</Text>
+        </Pressable>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

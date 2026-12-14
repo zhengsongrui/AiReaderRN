@@ -8,7 +8,7 @@
 import type { DB } from '@op-engineering/op-sqlite';
 
 /** 当前结构版本：新增表或字段时自增 */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 5;
 
 /** v1：书架条目与章节索引 */
 const V1_STATEMENTS: string[] = [
@@ -42,6 +42,48 @@ const V2_STATEMENTS: string[] = [
   'ALTER TABLE books ADD COLUMN complete INTEGER NOT NULL DEFAULT 1;',
 ];
 
+/** v3：单书阅读进度，按“章 + 句”锚点保存 */
+const V3_STATEMENTS: string[] = [
+  // 一本书只有一条进度；书键与解析缓存同源，删书时级联清理
+  `CREATE TABLE IF NOT EXISTS reading_progress (
+    book_key TEXT PRIMARY KEY NOT NULL,
+    chapter_start INTEGER NOT NULL,
+    chapter_index INTEGER NOT NULL,
+    sentence_index INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (book_key) REFERENCES books(key) ON DELETE CASCADE
+  );`,
+];
+
+/** v4：句级书签，同一本书的同一章同一句只保留一条 */
+const V4_STATEMENTS: string[] = [
+  // 章节标题与摘要为收藏时快照，书签列表不需要逐章读取正文
+  `CREATE TABLE IF NOT EXISTS bookmarks (
+    book_key TEXT NOT NULL,
+    chapter_start INTEGER NOT NULL,
+    sentence_index INTEGER NOT NULL,
+    chapter_title TEXT NOT NULL,
+    excerpt TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (book_key, chapter_start, sentence_index),
+    FOREIGN KEY (book_key) REFERENCES books(key) ON DELETE CASCADE
+  );`,
+];
+
+/** v5：阅读页外观设置，全局单行（id 恒为 1） */
+const V5_STATEMENTS: string[] = [
+  // CHECK (id = 1) 从结构上限制只存在一行，避免出现多份互相冲突的设置
+  `CREATE TABLE IF NOT EXISTS reader_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    background_color TEXT NOT NULL,
+    background_opacity REAL NOT NULL,
+    font_size REAL NOT NULL,
+    font_color TEXT NOT NULL,
+    line_height REAL NOT NULL,
+    paragraph_spacing REAL NOT NULL
+  );`,
+];
+
 /** 读取当前结构版本 */
 async function readVersion(db: DB): Promise<number> {
   const result = await db.execute('PRAGMA user_version;');
@@ -61,6 +103,18 @@ export async function migrate(db: DB): Promise<void> {
 
   if (version < 2) {
     await db.executeBatch(V2_STATEMENTS.map(sql => [sql]));
+  }
+
+  if (version < 3) {
+    await db.executeBatch(V3_STATEMENTS.map(sql => [sql]));
+  }
+
+  if (version < 4) {
+    await db.executeBatch(V4_STATEMENTS.map(sql => [sql]));
+  }
+
+  if (version < 5) {
+    await db.executeBatch(V5_STATEMENTS.map(sql => [sql]));
   }
 
   // PRAGMA 不支持参数占位符，此处拼接的是代码内的常量数字
