@@ -147,6 +147,9 @@ function ReaderDrawer({
               ) : (
                 <FlatList
                   ref={listRef}
+                  // 常显纵向滚动条：目录较长时也能看出可滚动范围
+                  showsVerticalScrollIndicator
+                  persistentScrollbar
                   data={chapters}
                   // 章起点在全书内唯一，适合作为列表 key
                   keyExtractor={item => String(item.start)}

@@ -1,0 +1,28 @@
+/**
+ * APP 启动初始化
+ *
+ * - 启动时预打开数据库，并把默认阅读设置写入全局设置表。
+ * - 幂等：并发 / 重复调用共用同一任务，失败后清空以便下次重试。
+ */
+
+import { getDb } from '../../db';
+import { ensureReaderSettings } from '../../db/readerSettingsRepo';
+import { DEFAULT_READER_SETTINGS } from '../reader/readerStyle';
+
+/** 进行中的初始化任务：重复调用直接复用 */
+let initTask: Promise<void> | null = null;
+
+/** 执行 APP 初始化：打开数据库后补齐默认阅读设置（已有设置不覆盖） */
+export function initApp(): Promise<void> {
+  if (!initTask) {
+    initTask = (async () => {
+      await getDb();
+      await ensureReaderSettings(DEFAULT_READER_SETTINGS);
+    })().catch(error => {
+      // 失败不缓存：下次启动或重试仍可重新执行初始化
+      initTask = null;
+      throw error;
+    });
+  }
+  return initTask;
+}

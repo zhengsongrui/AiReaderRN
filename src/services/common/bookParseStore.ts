@@ -76,10 +76,12 @@ function update(bookId: string, next: BookParseState, force = false): void {
     prev.status !== next.status ||
     Math.floor(prev.progress * 100) !== Math.floor(next.progress * 100) ||
     prev.chapters.length !== next.chapters.length;
-  states.set(bookId, next);
-  if (force || changed) {
-    notify(bookId);
+  // 无可感知变化时不替换快照，保持 getSnapshot 引用稳定
+  if (!force && !changed) {
+    return;
   }
+  states.set(bookId, next);
+  notify(bookId);
 }
 
 /** 读取某本书当前解析状态；没有记录时返回固定的 idle 常量 */

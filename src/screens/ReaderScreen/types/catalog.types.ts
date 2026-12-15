@@ -15,8 +15,6 @@ import type {
 export type ReaderHeaderProps = {
   /** 书名 */
   title: string;
-  /** 章节计数文本，如 "3/120"；空串表示不显示 */
-  counter: string;
   /** 点击返回 */
   onBack: () => void;
   /** 目录是否仍在建立 */
@@ -29,6 +27,8 @@ export type ReaderHeaderProps = {
 
 /** 翻章栏属性 */
 export type ReaderFooterProps = {
+  /** 章节计数文本，如 "3/120"；空串表示不显示 */
+  counter: string;
   /** 是否存在上一章 */
   hasPrev: boolean;
   /** 是否存在下一章 */

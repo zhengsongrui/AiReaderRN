@@ -2,8 +2,8 @@
  * 阅读页 · 底部操作栏
  *
  * - 整条栏贴住屏幕左、右、下三边（底部让出安全区），点正文后自下而上滑入。
- * - 主栏四个入口：目录 / 书签 / 设置 / 更多，等分宽度并带图标。
- * - “更多”在栏正上方无缝展开面板（听书 / 缓存 / 精校），目前为示例按钮，点击只提示。
+ * - 主栏五个入口：目录 / 书签 / 设置 / 听书 / 更多，等分宽度并带图标。
+ * - “听书”直接进入听书模式；“更多”在栏正上方无缝展开面板（缓存 / 精校），目前为示例按钮，点击只提示。
  * - 面板与主栏同底色，视为同一个模块：圆角只在模块最外层，中间仅一条发丝分割线。
  * - 只负责展示与向上抛点击，不持有抽屉、章节、书签或设置状态。
  */
@@ -14,9 +14,8 @@ import { Alert, Animated, Pressable, Text, View } from 'react-native';
 import type { ReaderActionBarProps } from '../../types/readerActions.types';
 import { styles } from './styles';
 
-/** 更多面板入口：key 决定点击走哪个回调，label / icon 只负责展示 */
+/** 更多面板入口：本轮均为示例按钮，label / icon 只负责展示 */
 const MORE_ACTIONS = [
-  { key: 'listen', label: '听书', icon: '🎧' },
   { key: 'cache', label: '缓存', icon: '⬇' },
   { key: 'proofread', label: '精校', icon: '✨' },
 ] as const;
@@ -83,15 +82,7 @@ function ReaderActionBar({
             <Pressable
               key={key}
               style={[styles.moreItem, index > 0 && styles.itemDivider]}
-              onPress={() => {
-                if (key === 'listen') {
-                  // 先收起面板，避免朗读开始后操作层还盖着正文
-                  setMoreOpen(false);
-                  onPressListen();
-                  return;
-                }
-                showComingSoon(label);
-              }}
+              onPress={() => showComingSoon(label)}
               accessibilityRole="button"
               accessibilityLabel={label}
             >
@@ -141,6 +132,15 @@ function ReaderActionBar({
         >
           <Text style={styles.icon}>Aa</Text>
           <Text style={styles.itemText}>设置</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.item, styles.itemDivider]}
+          onPress={onPressListen}
+          accessibilityRole="button"
+          accessibilityLabel="听书"
+        >
+          <Text style={styles.icon}>🎧</Text>
+          <Text style={styles.itemText}>听书</Text>
         </Pressable>
         <Pressable
           style={[styles.item, styles.itemDivider]}

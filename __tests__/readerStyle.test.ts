@@ -12,9 +12,9 @@ import {
 } from '../src/services/reader/readerStyle';
 
 test('背景色按透明度与白色混合成实色', () => {
-  // 默认纯白：完全不透明
+  // 默认米黄纸底：完全不透明
   expect(getReaderBackground(DEFAULT_READER_SETTINGS)).toBe(
-    'rgb(255, 255, 255)',
+    'rgb(245, 239, 224)',
   );
   // 50% 黑色混合到中灰
   expect(
@@ -44,9 +44,9 @@ test('stepValue 按步长取整并夹取边界', () => {
 
 test('正文样式按设置生成', () => {
   expect(getReaderTextStyle(DEFAULT_READER_SETTINGS)).toEqual({
-    fontSize: 17,
-    lineHeight: 28,
+    fontSize: 18,
+    lineHeight: 32,
     color: '#1D2129',
-    marginBottom: 12,
+    marginBottom: 16,
   });
 });

@@ -1,5 +1,5 @@
 /**
- * 阅读页 · 顶栏（返回 / 书名 / 章节计数 / 目录建立进度）
+ * 阅读页 · 顶栏（返回 / 书名 / 目录建立进度）
  *
  * - 只做展示与向上抛“返回”，不持有任何阅读状态。
  * - 进度条仅在目录仍在建立（building）时显示，表示目录而非导入进度。
@@ -11,10 +11,9 @@ import { Pressable, Text, View, type DimensionValue } from 'react-native';
 import type { ReaderHeaderProps } from '../../types/catalog.types';
 import { styles } from './styles';
 
-/** 顶栏：返回 + 书名 + 计数，下方附目录建立进度条 */
+/** 顶栏：返回 + 书名，下方附目录建立进度条 */
 function ReaderHeader({
   title,
-  counter,
   onBack,
   building,
   percent,
@@ -34,7 +33,8 @@ function ReaderHeader({
         <Text style={styles.title} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.counter}>{counter}</Text>
+        {/* 右侧对称占位：抵消左侧返回宽度，保证书名居中 */}
+        <View style={styles.headerSpacer} />
       </View>
 
       {/* 目录建立进度：仅解析未结束时显示 */}

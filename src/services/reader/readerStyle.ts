@@ -7,14 +7,17 @@
 
 import type { ReaderSettings } from '../../types/reader.types';
 
-/** 默认外观：与改造前的固定样式一致，保证首次进入视觉不变 */
+/**
+ * 默认外观：米黄纸底 + 深色字，字号与行高按长文阅读舒适度取值。
+ * 首次启动由 APP 初始化写入数据库；读取不到设置时也用它兜底。
+ */
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
-  backgroundColor: '#FFFFFF',
+  backgroundColor: '#F5EFE0',
   backgroundOpacity: 1,
-  fontSize: 17,
+  fontSize: 18,
   fontColor: '#1D2129',
-  lineHeight: 28,
-  paragraphSpacing: 12,
+  lineHeight: 32,
+  paragraphSpacing: 16,
 };
 
 /** 背景色板：预置有限色，避免自由取色导致正文不可读 */

@@ -7,21 +7,24 @@
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
-  // 翻章栏容器：两个按钮横排，顶部发丝分隔
+  // 翻章栏容器：按钮分列两侧、计数居中，顶部发丝分隔
   footer: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E6EB',
   },
-  // 翻章按钮：平分宽度
+  // 翻章按钮：小号描边按钮
   navButton: {
-    flex: 1,
-    height: 44,
+    height: 32,
+    paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: '#F2F3F5',
+    borderWidth: 1,
+    borderColor: '#C9CDD4',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -30,7 +33,12 @@ export const styles = StyleSheet.create({
     opacity: 0.45,
   },
   navText: {
-    fontSize: 15,
+    fontSize: 13,
     color: '#1D2129',
+  },
+  // 章节计数：夹在两个按钮中间
+  counter: {
+    fontSize: 13,
+    color: '#86909C',
   },
 });

@@ -14,13 +14,19 @@ export const styles = StyleSheet.create({
     // 段间距：句内行距由 lineHeight 控制，段与段之间留出呼吸感
     marginBottom: 12,
   },
-  // 已收藏句：琥珀色下划线，常驻标识（不改变行高，对阅读的干扰最小）
+  // 已收藏句：琥珀色加粗下划线，常驻标识（不改变行高，对阅读的干扰最小）
+  // Android 不支持调节下划线粗细，用 double 双下划线近似加粗
   bookmarkedSentence: {
     textDecorationLine: 'underline',
+    textDecorationStyle: 'double',
     textDecorationColor: '#F0B429',
   },
   // 书签跳转目标：更深的背景，与常驻书签标识区分
   highlightedSentence: {
     backgroundColor: '#FFE08A',
+  },
+  // 听书模式下正在朗读的句子：橙黄背景，与书签跳转的黄色高亮区分
+  speakingSentence: {
+    backgroundColor: '#FFB74D',
   },
 });

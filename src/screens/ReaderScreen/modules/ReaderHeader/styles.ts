@@ -30,12 +30,9 @@ export const styles = StyleSheet.create({
     color: '#1D2129',
     textAlign: 'center',
   },
-  // 章节计数：靠右固定宽度
-  counter: {
+  // 右侧对称占位：与左侧返回等宽，保持书名居中
+  headerSpacer: {
     width: 44,
-    fontSize: 13,
-    color: '#86909C',
-    textAlign: 'right',
   },
   // 进度轨道
   progressTrack: {

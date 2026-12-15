@@ -1,7 +1,7 @@
 # 离线 TTS 选型与基础朗读方案（Android 单端 · 个人自用 · 开源）
 
 > 对应规格：[`V17-听书入口与模式层.md`](../dev_docs/specs/P5/V17-听书入口与模式层.md:1)、[`V18-基础朗读逐句播放.md`](../dev_docs/specs/P5/V18-基础朗读逐句播放.md:1)
-> 关联：[`00-公共规则.md`](../dev_docs/specs/00-公共规则.md:1)（S2 句定位）、[`ReaderScreen/index.tsx`](../src/screens/ReaderScreen/index.tsx:68)、[`ReaderActionBar/index.tsx`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:18)、[`readingAnchor.ts`](../src/services/reader/readingAnchor.ts:12)、[`migrations.ts`](../src/db/migrations.ts:11)、[`MainApplication.kt`](../android/app/src/main/java/com/aireaderrn/MainApplication.kt:10)、[`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml:1)
+> 关联：[`00-公共规则.md`](../dev_docs/specs/00-公共规则.md:1)（S2 句定位）、[`ReaderScreen/index.tsx`](../src/screens/ReaderScreen/index.tsx:64)、[`ReaderActionBar/index.tsx`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:18)、[`readingAnchor.ts`](../src/services/reader/readingAnchor.ts:12)、[`migrations.ts`](../src/db/migrations.ts:94)、[`MainApplication.kt`](../android/app/src/main/java/com/aireaderrn/MainApplication.kt:10)、[`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml:1)
 
 ## 〇、按新约束重新评估
 
@@ -12,14 +12,14 @@
 | 不上架、不分享推广 | 无商店合规与隐私声明压力；但工程仍按 targetSdk 正常运行，基础朗读不需要任何危险权限 |
 | 仅开源到 GitHub | 依赖许可要干净、不提交密钥与大模型文件、README 写清运行前提；代码注释保持详尽 |
 
-**结论不变但更简单**：基础朗读仍用 **Android 系统 TTS 引擎**，通过自写轻量 TurboModule 接入；因为单端，原生接口改为 **Promise 化**（读完即 resolve），不再引入事件与事件生命周期。
+**结论不变但更简单**：基础朗读仍用 **Android 系统 TTS 引擎**；最终落地为自写普通原生模块（RN 0.87 bridgeless 下 TurboModule 取不到句柄，详见文末实测结论），原生接口 **Promise 化**（读完即 resolve），不再引入事件与事件生命周期。
 
 ## 一、为什么仍选系统 TTS
 
 - **真离线、零体积**：不打包模型，不联网；满足 V18「系统本地合成、离线零网络」。
 - **个人设备可控**：自己的手机装好中文语音数据即可；音质由系统引擎决定，不满意再换引擎或升级音色。
 - **维护风险最低**：社区 `react-native-tts` 已停更、走 legacy interop，在 RN 0.87 新架构下属于黑盒；自写模块仅一个 Kotlin 文件，行为完全可预期。
-- **为后两种模式留插口**：统一 `SpeechEngine` 接口，在线音色/角色朗读只替换引擎实现，播放编排不重写。
+- **为后两种模式留插口**：统一 `TtsEngine` 接口 + `engines/` 注册表（`ttsClient` 统一入口，见 plans/06），在线音色/角色朗读只新增引擎适配层，播放编排不重写。
 
 | 方案 | 离线 | 中文 | 体积 | 工作成本 | 结论 |
 |---|---|---|---|---|---|
@@ -80,7 +80,7 @@
 > npm view @mhpdev/react-native-speech readme | more
 > ```
 >
-> 决策规则：5 条全过才当作候选 B，先写约 60 行适配层真机试跑；任一条不过，维持自写最小实现。两种情况都保留 `systemTts.ts` 封装层，保证引擎可替换。
+> 决策规则：5 条全过才当作候选 B，先写约 60 行适配层真机试跑；任一条不过，维持自写最小实现。两种情况都保留 `ttsClient.ts` + `engines/` 引擎层，保证引擎可替换。
 
 验证清单：
 
@@ -95,42 +95,32 @@
 
 ```mermaid
 flowchart TD
-    A[底部操作栏 更多] --> B[听书模式层]
-    B --> C[基础朗读]
-    C --> D[useReadAloud 逐句编排]
-    D --> E[systemTts JS 封装]
-    E --> F[Android TtsModule]
-    F --> G[系统 TextToSpeech 引擎]
-    D --> H[S2 句定位滚动]
-    D --> I[当前朗读句高亮]
+    A[底部操作栏 听书] --> B[listenPlayer 听书播放器]
+    B --> C[ttsClient 统一入口]
+    C --> D[engines 引擎适配层]
+    D --> E[Android TtsModule]
+    E --> F[系统 TextToSpeech 引擎]
+    B --> H[chapterReader + chapterLayout 分句]
+    B --> I[阅读页高亮与视窗跟随]
 ```
 
-- 引擎层只管把一句文本读出来；
-- 编排层只管读哪一句、下一句、暂停停止与高亮；
-- UI 只发指令、只读状态。
+- 引擎层（`ttsClient` + `engines/`）只管把一句文本读出来；
+- 编排层（`listenPlayer`，不依赖 React）只管读哪一句、下一句、暂停停止与高亮；
+- UI（`useListenMode` + `ReaderScreen`）只发指令、只读状态。
 
 ## 三、原生接口（Promise 化）
 
-规格文件：项目根 `specs/NativeTts.ts`（必须以 `Native` 开头，否则 codegen 忽略）；`package.json` 增加 `codegenConfig`，`type` 为 `modules`，`jsSrcsDir` 为 `specs`，`android.javaPackageName` 与生成包名一致。
+最终实现为**普通原生模块**（`NativeModules.Tts`），不走 codegen；TurboModule 规格文件 `specs/NativeTts.ts` 与 `package.json` 的 `codegenConfig` 在真机实测后已删除（过程见文末实测结论）。
 
 ```ts
-export type InitResult = {
-  ok: boolean;
-  message?: string;
-  /** 实际选用的中文音色名，便于自检与日志 */
-  voice?: string;
-};
-
-export interface Spec extends TurboModule {
-  /** 初始化并检查中文可用性；失败时 message 说明原因 */
-  init(): Promise<InitResult>;
-  /** 朗读一句：读完 resolve；被停止或被新请求顶替时 reject */
+export type TtsNativeModule = {
+  /** 初始化并检查中文可用性；失败 reject（code: init） */
+  init(): Promise<void>;
+  /** 朗读一句：读完 resolve；被新请求顶替或 stop 时 reject（code: cancelled） */
   speak(text: string): Promise<void>;
-  /** 立即停止当前发声，并将未完成的 speak 以 cancelled 拒绝 */
+  /** 立即停止发声，并将未完成的 speak 以 cancelled 结算 */
   stop(): Promise<void>;
-  /** 释放引擎，退出阅读页时调用 */
-  shutdown(): Promise<void>;
-}
+};
 ```
 
 设计理由：
@@ -143,66 +133,64 @@ export interface Spec extends TurboModule {
 
 文件与注册：
 
-- `android/app/src/main/java/com/aireaderrn/tts/TtsModule.kt`：实现生成的 `NativeTtsSpec`。
-- `android/app/src/main/java/com/aireaderrn/tts/TtsPackage.kt`：`BaseReactPackage`，提供模块与 ReactModuleInfo。
+- `android/app/src/main/java/com/aireaderrn/tts/TtsModule.kt`：普通 `ReactContextBaseJavaModule`，`@ReactMethod` 暴露 `init` / `speak` / `stop`。
+- `android/app/src/main/java/com/aireaderrn/tts/TtsPackage.kt`：普通 `ReactPackage`，在 `createNativeModules` 返回模块实例。
 - [`MainApplication.kt`](../android/app/src/main/java/com/aireaderrn/MainApplication.kt:16) 的 `packages.apply { add(TtsPackage()) }` 手动注册（app 级模块不会被 autolink）。
 - [`AndroidManifest.xml`](../android/app/src/main/AndroidManifest.xml:1) 增加 `<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>`，保证 Android 11+ 能发现引擎。
 
 行为约定：
 
-1. `init`：`TextToSpeech(context, OnInitListener)`；成功后 `setLanguage(Locale.SIMPLIFIED_CHINESE)`，用 `isLanguageAvailable` 与返回码判断；再从 `getVoices()` 里挑 `zh` 音色（优先默认/本地），返回音色名；失败返回 `ok=false` 与可读原因。
-2. `speak`：若已有未完成请求，先按 `cancelled` 拒绝旧请求；`speak(text, QUEUE_FLUSH, params, utteranceId)`；把 resolve/reject 存入按 `utteranceId` 索引的待决表。
-3. 回调：`UtteranceProgressListener` 在 binder 线程，统一 `Handler(Looper.getMainLooper())` 后处理；只认自己的 `utteranceId`，未知 id 一律丢弃。
-4. `stop`：`tts.stop()`，并将待决请求以 `cancelled` 拒绝。
-5. `shutdown`：`stop()` + `tts.shutdown()`，模块销毁时也调用，避免残留发声。
-6. 音频属性：`AudioAttributes` 用 `USAGE_MEDIA` + `CONTENT_TYPE_SPEECH`（一行代码，最小版保留）。
-7. 音频焦点申请/释放：**最小版不实现**，留到确有需要再补；代价是与音乐可能同时出声。
-8. 超长句切块：**最小版不实现**，整句直接交给引擎；只有在自用设备上真出现截断或长时间无回调时才补。
-9. 空句/纯空白句在 JS 层直接跳过，不调用引擎。
-10. 后台行为：应用进程存活时系统 TTS 可继续朗读，熄屏一般也能读；不做前台服务（个人自用不需要），但进程被系统回收会中断，属预期。
+1. `init`：`TextToSpeech(context, OnInitListener)`；成功后 `setLanguage(Locale.SIMPLIFIED_CHINESE)`，`LANG_MISSING_DATA` / `LANG_NOT_SUPPORTED` 视为不可用并 reject（`code: init`）；失败时释放半成品引擎，允许下次重试。
+2. `speak`：若已有未完成请求，先按 `cancelled` 拒绝旧请求；`speak(text, QUEUE_FLUSH, null, utteranceId)`；只维护当前一个 `pendingPromise` + `pendingId`，回调 id 不符一律丢弃。
+3. 回调：`UtteranceProgressListener` 在 binder 线程，统一 `Handler(Looper.getMainLooper())` 后处理；`onDone` resolve，`onError` reject（`code: engine`）。
+4. `stop`：`tts.stop()`，并将待决请求以 `cancelled` 结算。
+5. 引擎释放：不暴露 `shutdown`，统一在 `invalidate()` 中完成（停声 + `shutdown` + 清状态）。
+6. 音频属性 / 音频焦点 / 长句切块 / 原生 pause：**最小版不实现**，留到确有需要再补。
+7. 空句在 JS 编排层直接跳过，不调用引擎。
+8. 后台行为：应用进程存活时系统 TTS 可继续朗读，熄屏一般也能读；不做前台服务（个人自用不需要），但进程被系统回收会中断，属预期。
 
-### 最小实现边界（本次范围）
+### 最小实现边界
 
-只做三件事：`init`（含中文可用性检查）、`speak`（一次一句、读完 resolve）、`stop`；引擎释放由原生 `invalidate()` 兜底，不单独暴露 `shutdown`。
-
-明确不实现、也不预埋：音频焦点、长句切块、原生 pause、发声开始回调、前台服务、跨章续播。落地结果为 Kotlin 190 行、JS 69 行（均含中文注释）。
+- 原生：`init`（含中文可用性检查）、`speak`（一次一句、读完 resolve）、`stop`；引擎释放由 `invalidate()` 兜底。
+- 明确不实现、也不预埋：音频焦点、长句切块、原生 pause、发声开始回调、前台服务、真正断点续播（跨章连播已由 JS 编排层实现）。
 
 ## 五、JS 编排
 
 文件：
 
-- `src/services/reader/tts/systemTts.ts`（已实现）：只导出 `speakText` / `stopTts` / `isTtsCancelled`；错误码由原生 reject 的 `code` 直接透传（`cancelled | engine | init`），不再自建错误类型。
-- `src/screens/ReaderScreen/hooks/useReadAloud.ts`（V18 待做）：逐句编排（只服务阅读页，按页面归类）。
-- `src/screens/ReaderScreen/modules/ReaderListenSheet/`（V18 待做）：听书模式层（数据驱动列表，当前仅一项）。
+- `src/services/reader/tts/`（已实现）：`ttsClient.ts` 统一入口（`speakText` / `stopTts` / `isTtsCancelled` / `setTtsEngine`）、`engines/systemTtsEngine.ts` 系统 TTS 适配、`engines/index.ts` 引擎注册表、`types/ttsEngine.types.ts` 引擎契约；错误码由原生 reject 的 `code` 直接透传（`cancelled | engine | init`），不再自建错误类型；`speakText` 带朗读代次校验（暂停/停止/新请求后不再发声）。引擎架构详见 [`06-听书引擎统一架构.md`](06-听书引擎统一架构.md:1)。
+- `src/services/reader/listen/listenPlayer.ts`（已实现）：听书播放器与逐句编排（读章正文、`layoutChapter` 分句、逐句朗读、自动下一句、章末自动跳章、全书读完退出、暂停/继续/停止）。
+- `src/screens/ReaderScreen/hooks/useListenMode.ts`（已实现）：React 绑定层（`useSyncExternalStore` 订阅、章对齐高亮、动作转发、卸载停止）。
+- `src/screens/ReaderScreen/modules/ReaderListenSheet/`、`ReaderListenButton/`（已实现）：暂停后的听书设置底部栏与悬浮按钮组（含视窗跟随开关）。
 
 ```mermaid
 stateDiagram-v2
-    [*] --> idle
-    idle --> playing: 开始朗读
-    playing --> paused: 暂停
-    paused --> playing: 继续
-    playing --> playing: 本句读完 取下一句
-    playing --> idle: 停止
-    playing --> idle: 本章读完
-    paused --> idle: 停止
+    [*] --> 空闲
+    空闲 --> 连播中: startListen
+    连播中 --> 连播中: 一句读完 自动下一句
+    连播中 --> 连播中: 章末 自动跳下一章
+    连播中 --> 已暂停: pauseListen
+    已暂停 --> 连播中: resumeListen 重读当前句
+    连播中 --> 空闲: stopListen / 全书读完 / 朗读失败
+    已暂停 --> 空闲: stopListen
 ```
 
 编排规则：
 
-1. 起始句 = 当前选中句（V09），无选中则章首；空句跳过。
+1. 起始句 = 当前可视区第一句（阅读模式尚无点句选中）；空句跳过。
 2. 一次只有一个进行中的 `speak`；完成才推进，禁止预取堆积。
-3. 暂停 = `stop()` 并记住当前句；继续 = 重读当前句（Android 无原生暂停，句级重读与 V19 句级时间轴一致）。
-4. 停止 = `stop()` + 回 idle + 清高亮。
-5. 章末读完即停止（跨章续播属 V20，本方案不预埋）。
-6. 卸载、返回书架、App 进入后台且用户选择停止时调用 `stopTts()`；页面销毁由原生 `invalidate()` 自动释放引擎。
-7. 所有 `await speak` 后必须检查当前会话代次，代次不一致直接丢弃，防止停止后仍推进。
-8. 高亮在调用朗读前置位（乐观更新），滚动复用 S2 的句序号到段落下标逻辑。
+3. 暂停 = `stop()` 并保留位置与高亮；继续 = 从保留位置重读当前句（Android 无原生暂停）。
+4. 停止 = `stop()` + 清位置、高亮并退出听书模式。
+5. 章末自动下一章第 0 句；全书最后一句读完自动退出听书模式（跨章续播已实现）。
+6. 离开阅读页 / 卸载时调用 `stopListen()`；页面销毁由原生 `invalidate()` 自动释放引擎。
+7. 所有 `await` 后必须检查会话号（`session`），不一致直接丢弃，防止停止后仍推进；`ttsClient` 另有朗读代次防止暂停瞬间漏停。
+8. 高亮在调用朗读前置位（乐观更新）；视窗跟随仅在播放段不可见时滚到段顶。
 
 ## 六、持久化
 
-- V17：新增 v6 迁移，建 `app_kv(key TEXT PRIMARY KEY, value TEXT)`；存 `listen_mode = 'basic'`。
-- V18：播放态仅内存，不落库。
-- 迁移按 [`migrations.ts`](../src/db/migrations.ts:94) 现有结构追加一段 `if (version < 6)`，`SCHEMA_VERSION` 自增，不改旧语句。
+- 当前没有听书相关表：原计划的 v6 迁移 + `listenSettingsRepo` 已回滚未落地；听书引擎 id 仅存在内存（默认 `system`）。
+- 播放态与播放位置只存在内存，不落库；阅读进度仍使用现有 `reading_progress`（v3）。
+- 后续需要设置持久化时，按 [`migrations.ts`](../src/db/migrations.ts:94) 现有结构追加 `if (version < 6)`，`SCHEMA_VERSION` 自增，不改旧语句。
 
 ## 七、风险与对策
 
@@ -237,13 +225,13 @@ stateDiagram-v2
 - 超长句（无标点长段）不截断、不卡死。
 - 无中文引擎时给出可理解提示，不崩溃。
 
-## 附：当前落地状态（本轮 · 只做通路测试）
+## 附：当前落地状态
 
-本轮只验证「系统 TTS 能不能离线读中文」，不做逐句播放。
+听书链路已从「通路测试」演进为完整逐句朗读（交互详见 plans/07、08、09）：
 
-- 交互：阅读页「更多 → 听书」朗读一段固定测试文本；初始化失败或朗读失败都会弹提示。
-- 已实现文件：`TtsModule.kt`（普通原生模块）、`TtsPackage.kt`（`ReactPackage`）、`MainApplication` 注册、Manifest `TTS_SERVICE` queries、`src/services/reader/tts/systemTts.ts`。
-- 明确未做：逐句编排、朗读句高亮与滚动跟随、暂停/停止控制条、听书模式层持久化、音频焦点、长句切块。
+- 入口：底部操作栏「听书」→ 从当前可视首句开始连播；读章/朗读失败会弹提示并退出听书模式。
+- 已实现文件：`TtsModule.kt`（普通原生模块）、`TtsPackage.kt`（`ReactPackage`）、`MainApplication` 注册、Manifest `TTS_SERVICE` queries、`src/services/reader/tts/` 引擎层（见 plans/06）、`src/services/reader/listen/listenPlayer.ts` 播放器、`useListenMode` 与 `ReaderListenButton` / `ReaderListenSheet`。
+- 明确未做：音频焦点、长句切块、原生 pause、听书引擎切换设置页、音频缓存、设置持久化。
 
 ### 实测结论：TurboModule 走不通，改用普通原生模块
 
@@ -262,7 +250,7 @@ stateDiagram-v2
 - 删除 `specs/NativeTts.ts` 与 `package.json` 的 `codegenConfig`（不再依赖 codegen）；
 - `TtsModule` 直接继承 `ReactContextBaseJavaModule`，四个方法加 `@ReactMethod`，`getName()` 返回 `Tts`；
 - `TtsPackage` 改为 `ReactPackage`，在 `createNativeModules` 里返回模块实例；
-- JS 侧 `systemTts.ts` 从 `NativeModules.Tts` 取句柄，对外只有 `speakText` / `stopTts` / `isTtsCancelled`，上层不依赖原生细节。后续若换回 TurboModule，只需改这一层。
+- JS 侧 `engines/systemTtsEngine.ts` 从 `NativeModules.Tts` 取句柄，业务经 `ttsClient.ts` 只看到 `speakText` / `stopTts` / `isTtsCancelled`，不依赖原生细节。后续若换回 TurboModule，只需改这一层。
 
 > 教训：`ReactModuleInfo` 的 6 参构造是 `(name, className, canOverrideExistingModule, needsEagerInit, isCxxModule, isTurboModule)`，`className` 必须是真实实现类全名；这两个字段写错都会让模块静默变成 `null`。
 
@@ -270,17 +258,15 @@ stateDiagram-v2
 
 1. ~~`specs/NativeTts.ts` + `package.json` 的 `codegenConfig`~~：实测不可用，已删除，改普通原生模块（见上节实测结论）。
 2. `TtsModule.kt` + `TtsPackage.kt` + `MainApplication` 注册 + Manifest queries。✅ 已完成
-3. JS `systemTts.ts` 封装；真机验证 init / speak / stop 三点。✅ 已完成（`shutdown` 已并入 `invalidate()`）
-4. v6 迁移 + `listenSettingsRepo`：已回滚，V18 需要时再做。
-5. V17：更多面板接听书入口（当前只读固定测试文本）。✅ 已完成
-6. V18：`useReadAloud` 起读、续句、暂停、停止、卸载清理、章末停止。
-7. 高亮与滚动跟随，复用 S2。
-8. 编排状态机单测 + 真机离线验收。
-9. README 补运行前提说明。
+3. JS 引擎层（现为 `ttsClient.ts` + `engines/systemTtsEngine.ts`）；真机验证 init / speak / stop 三点。✅ 已完成（`shutdown` 已并入 `invalidate()`）
+4. v6 迁移 + `listenSettingsRepo`：已回滚，未开始。
+5. V17 / V18：听书模式、逐句朗读、自动连播与跳章、高亮与视窗跟随。✅ 已完成（plans/07、08、09）
+6. 编排状态机单测：待做（当前 `__tests__` 未覆盖听书链路）。
+7. README 补运行前提说明：待做。
 
 ## 十一、后续两种模式的接入位置
 
-- 沉浸朗读（V22）：新增 `HttpTtsEngine`，内部完成取音频与播放；`useReadAloud` 只换引擎。
+- 沉浸朗读（V22）：新增 `HttpTtsEngine`，内部完成取音频与播放；`listenPlayer` 编排层无感知。
 - 角色朗读（V25）：同一接口返回多段音频，队列顺序播放。
 - 音频缓存（S3/S4）：在引擎内部完成查缓存、请求、落盘、播放，编排层无感知。
 - 因只做 Android，在线模式同样只实现 Android 播放器，无需 iOS 分支。

@@ -1,0 +1,147 @@
+/**
+ * 听书视窗跟随 Hook
+ *
+ * - 跟字开关默认开启，只存在本次页面内存（不落库）。
+ * - 跨章：播放器进入其他章时切换当前显示章，由页面回调重置定位与进度状态。
+ * - 同章：仅当播放句所在段落不在可视区时才滚到该段顶部；跟随滚动期间加锁，视窗回调不写进度。
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { findParagraphBySentence } from '../../../services/reader/readingAnchor';
+import type {
+  ListenViewFollow,
+  ListenViewFollowInput,
+} from '../types/listenFollow.types';
+
+/** 跟随滚动锁的自动解锁时间（毫秒） */
+const FOLLOW_LOCK_DELAY = 400;
+
+/** 听书视窗跟随 Hook */
+export function useListenViewFollow({
+  listening,
+  playingChapterStart,
+  playingSentence,
+  speakingSentence,
+  chapters,
+  chapterIndex,
+  paragraphs,
+  loading,
+  isParagraphVisible,
+  scrollToParagraph,
+  onSwitchChapter,
+}: ListenViewFollowInput): ListenViewFollow {
+  /** 听书视窗是否跟随播放句：默认开启 */
+  const [followView, setFollowView] = useState(true);
+  /** 是否处于自动跟随滚动中：视窗回调据此不写进度 */
+  const followingRef = useRef(false);
+  /** 跟随滚动锁的解锁定时器 */
+  const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** 切换跟字开关 */
+  const toggleFollow = useCallback(() => {
+    setFollowView(value => !value);
+  }, []);
+
+  /** 解除跟随滚动锁并清掉解锁定时器 */
+  const releaseFollowLock = useCallback(() => {
+    followingRef.current = false;
+    if (lockTimerRef.current) {
+      clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+  }, []);
+
+  /** 是否处于自动跟随滚动中 */
+  const isFollowingScroll = useCallback(() => followingRef.current, []);
+
+  /**
+   * 跨章跟随：播放器进入其他章时，跟随开启则切换当前显示章。
+   *
+   * - 目标章尚未出现在目录（解析中）时先忽略，待目录更新后重试；
+   * - 切章后正文异步加载，加载完成由下方同章跟随 effect 定位到播放段；
+   * - 自动切章的状态重置由页面回调统一完成，避免旧章定位把新章滚乱。
+   */
+  useEffect(() => {
+    if (!listening || !followView || playingChapterStart === null) {
+      return;
+    }
+    const targetIndex = chapters.findIndex(
+      item => item.start === playingChapterStart,
+    );
+    if (targetIndex < 0 || targetIndex === chapterIndex) {
+      return;
+    }
+
+    // 自动切章不算用户主动翻章：先清理跟随滚动锁
+    releaseFollowLock();
+    onSwitchChapter(targetIndex, playingSentence ?? 0);
+  }, [
+    chapterIndex,
+    chapters,
+    followView,
+    listening,
+    onSwitchChapter,
+    playingChapterStart,
+    playingSentence,
+    releaseFollowLock,
+  ]);
+
+  /**
+   * 同章跟随：播放句切换时，仅当所在段落不在可视区才滚到该段顶部。
+   *
+   * - 段落已可见时不滚动，长段落内逐句播放保持稳定；
+   * - 跟随滚动期间加锁，视窗回调不写阅读进度；
+   * - 目标段未渲染由 useBodyScroll 的失败兜底估算偏移并重试。
+   */
+  useEffect(() => {
+    if (!listening || !followView) {
+      return;
+    }
+    if (speakingSentence === null || loading || paragraphs.length === 0) {
+      return;
+    }
+
+    const paragraphIndex = findParagraphBySentence(
+      paragraphs,
+      speakingSentence,
+    );
+    if (paragraphIndex < 0 || isParagraphVisible(paragraphIndex)) {
+      return;
+    }
+    if (!scrollToParagraph(paragraphIndex, true)) {
+      return;
+    }
+
+    // 标记跟随滚动进行中（阻止写进度），FOLLOW_LOCK_DELAY 后自动解锁
+    followingRef.current = true;
+    if (lockTimerRef.current) {
+      clearTimeout(lockTimerRef.current);
+    }
+    lockTimerRef.current = setTimeout(() => {
+      followingRef.current = false;
+      lockTimerRef.current = null;
+    }, FOLLOW_LOCK_DELAY);
+  }, [
+    followView,
+    isParagraphVisible,
+    listening,
+    loading,
+    paragraphs,
+    scrollToParagraph,
+    speakingSentence,
+  ]);
+
+  // 离开听书或关闭跟随时清掉跟随滚动锁与定时器
+  useEffect(() => {
+    if (listening && followView) {
+      return;
+    }
+    releaseFollowLock();
+  }, [followView, listening, releaseFollowLock]);
+
+  // 卸载时清理解锁定时器
+  useEffect(() => releaseFollowLock, [releaseFollowLock]);
+
+  return { followView, toggleFollow, isFollowingScroll, releaseFollowLock };
+}

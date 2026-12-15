@@ -9,12 +9,14 @@
 
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useEffect } from 'react';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { RootStackParamList } from './src/navigation/types/navigation.types';
 import ReaderScreen from './src/screens/ReaderScreen';
 import ShelfScreen from './src/screens/ShelfScreen';
+import { initApp } from './src/services/common/appInit';
 
 /** 根栈：当前只有书架与阅读两页 */
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -23,6 +25,11 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 const ROOT_BACKGROUND_COLOR = '#F2F3F5';
 
 function App() {
+  // APP 启动初始化：打开数据库并写入默认阅读设置；失败静默，不阻塞进入书架
+  useEffect(() => {
+    initApp().catch(() => {});
+  }, []);
+
   return (
     <SafeAreaProvider>
       {/* 状态栏适配：深色文字，配合浅色背景 */}

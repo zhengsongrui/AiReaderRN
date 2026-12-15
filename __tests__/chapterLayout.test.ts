@@ -88,6 +88,56 @@ describe('splitSentences', () => {
     expect(splitSentences('"Run!" he said.')).toEqual(['"Run!"', ' he said.']);
   });
 
+  test('双引号内的感叹号与问号不切句', () => {
+    expect(splitSentences('“放肆！还不跪下！当面顶撞皇上可是死罪！”')).toEqual([
+      '“放肆！还不跪下！当面顶撞皇上可是死罪！”',
+    ]);
+  });
+
+  test('双引号内连续感叹号保持一句', () => {
+    expect(splitSentences('“哗！哗！哗！”')).toEqual(['“哗！哗！哗！”']);
+  });
+
+  test('单引号内的标点不切句', () => {
+    expect(splitSentences('‘真的吗？我不信！’')).toEqual([
+      '‘真的吗？我不信！’',
+    ]);
+  });
+
+  test('直角引号内的标点不切句', () => {
+    expect(splitSentences('「放肆！还不跪下！」')).toEqual([
+      '「放肆！还不跪下！」',
+    ]);
+    expect(splitSentences('『哗！哗！哗！』')).toEqual(['『哗！哗！哗！』']);
+  });
+
+  test('引号内的分号与省略号不切句', () => {
+    expect(splitSentences('“甲；乙……丙！”')).toEqual(['“甲；乙……丙！”']);
+  });
+
+  test('引号前有叙述时整段话语不切句', () => {
+    expect(splitSentences('他说：“你好。我来了。”')).toEqual([
+      '他说：“你好。我来了。”',
+    ]);
+  });
+
+  test('嵌套引号内的标点不切句', () => {
+    expect(splitSentences('“她喊‘你好！’然后跑了。”')).toEqual([
+      '“她喊‘你好！’然后跑了。”',
+    ]);
+    expect(splitSentences('“他喊「走！」然后离开。”')).toEqual([
+      '“他喊「走！」然后离开。”',
+    ]);
+  });
+
+  test('引号内容不以终止符收尾时闭合引号处不断句', () => {
+    expect(splitSentences('“你好”他说。')).toEqual(['“你好”他说。']);
+  });
+
+  test('未闭合引号按引号内处理到段尾', () => {
+    expect(splitSentences('“你好。我来了。')).toEqual(['“你好。我来了。']);
+  });
+
   test('段末无标点的剩余文本不丢失', () => {
     expect(splitSentences('他说。然后')).toEqual(['他说。', '然后']);
   });

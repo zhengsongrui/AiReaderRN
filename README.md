@@ -36,27 +36,37 @@ AiReaderRN/
     │       ├── index.tsx
     │       ├── styles.ts
     │       ├── hooks/          # 页面专属 Hook
+    │       │   ├── useBodyScroll.ts
     │       │   ├── useBodyTapGesture.ts
     │       │   ├── useBookmarks.ts
     │       │   ├── useChapterContent.ts
+    │       │   ├── useListenMode.ts
+    │       │   ├── useListenViewFollow.ts
     │       │   ├── useReaderSettings.ts
-    │       │   └── useReadingProgress.ts
+    │       │   ├── useReadingProgress.ts
+    │       │   └── useReadingRestore.ts
     │       ├── types/          # 页面业务类型（按业务拆分）
     │       │   ├── bodyList.types.ts
+    │       │   ├── bodyScroll.types.ts
     │       │   ├── bodyTapGesture.types.ts
     │       │   ├── bookmarks.types.ts
     │       │   ├── catalog.types.ts
     │       │   ├── chapterContent.types.ts
+    │       │   ├── listen.types.ts
+    │       │   ├── listenFollow.types.ts
     │       │   ├── paragraph.types.ts
     │       │   ├── readerActions.types.ts
     │       │   ├── readerSettings.types.ts
-    │       │   └── readingProgress.types.ts
+    │       │   ├── readingProgress.types.ts
+    │       │   └── readingRestore.types.ts
     │       └── modules/        # 页面内部组件（操作栏、抽屉、页眉页脚等）
     │           ├── ReaderActionBar/
     │           ├── ReaderDrawer/
     │           ├── ReaderFooter/
     │           ├── ReaderHeader/
     │           ├── ReaderHint/
+    │           ├── ReaderListenButton/
+    │           ├── ReaderListenSheet/
     │           ├── ReaderParagraph/
     │           └── ReaderSettingsSheet/
     ├── services/               # 纯 JS 业务逻辑，按场景归类
@@ -64,7 +74,7 @@ AiReaderRN/
     │   │   └── parse/
     │   │       └── types/
     │   │           └── parse.types.ts   # 流式解析 API 类型
-    │   ├── reader/             # 阅读页（分章、排版、锚点、书签文本、外观设置）
+    │   ├── reader/             # 阅读页（分章、排版、锚点、书签、外观、listen/、tts/）
     │   └── shelf/              # 书架（扫描、导入、删除、文件工具）
     └── types/                  # 公共类型（跨业务共用）
         ├── book.types.ts

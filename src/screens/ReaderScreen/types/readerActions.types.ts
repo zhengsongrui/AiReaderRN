@@ -19,6 +19,6 @@ export type ReaderActionBarProps = {
   onPressBookmark: () => void;
   /** 点击“阅读设置”入口，打开外观设置弹窗 */
   onPressSettings: () => void;
-  /** 点击“听书”入口：当前用于系统 TTS 通路测试 */
+  /** 点击“听书”入口：进入听书模式 */
   onPressListen: () => void;
 };

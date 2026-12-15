@@ -25,6 +25,8 @@ export function useReaderSettings(): ReaderSettingsResult {
     useState<ReaderSettings>(DEFAULT_READER_SETTINGS);
   /** 最新设置：连续修改时作为下一次合并的基准 */
   const settingsRef = useRef<ReaderSettings>(DEFAULT_READER_SETTINGS);
+  /** 用户是否已修改过设置：一旦修改，首次读库结果不得再覆盖 */
+  const touchedRef = useRef(false);
   /** 待写入数据库的最新设置 */
   const pendingRef = useRef<ReaderSettings | null>(null);
   /** 去抖定时器 */
@@ -56,7 +58,7 @@ export function useReaderSettings(): ReaderSettingsResult {
     loadReaderSettings()
       .then(stored => {
         // 读取期间用户已改动设置：以用户的新值为准，避免被旧数据覆盖
-        if (!active || !stored || pendingRef.current) {
+        if (!active || !stored || touchedRef.current) {
           return;
         }
         settingsRef.current = stored;
@@ -76,6 +78,7 @@ export function useReaderSettings(): ReaderSettingsResult {
   /** 合并修改：立即生效，停止操作 SAVE_DELAY 后写库 */
   const updateSettings = useCallback(
     (patch: Partial<ReaderSettings>) => {
+      touchedRef.current = true;
       const next = { ...settingsRef.current, ...patch };
       settingsRef.current = next;
       pendingRef.current = next;

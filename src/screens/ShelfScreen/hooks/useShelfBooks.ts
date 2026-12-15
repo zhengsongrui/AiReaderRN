@@ -9,7 +9,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
-import { getDb } from '../../../db';
 import {
   clearBookParse,
   restoreParsedBook,
@@ -32,9 +31,8 @@ export function useShelfBooks(): ShelfBooksResult {
   const importingRef = useRef(false);
 
   // 启动时扫描一次私有目录，并恢复已解析书籍的状态
+  // 数据库预打开与默认设置初始化已由 App 的 initApp 负责，这里不再重复
   useEffect(() => {
-    // 预打开数据库：让建表与迁移在启动阶段就执行，问题提前暴露而不是等首次解析
-    getDb().catch(() => {});
     listShelfBooks()
       .then(list => {
         setBooks(list);

@@ -6,6 +6,7 @@
  */
 
 import {
+  ensureReaderSettings,
   loadReaderSettings,
   saveReaderSettings,
 } from '../src/db/readerSettingsRepo';
@@ -69,6 +70,22 @@ test('保存设置时覆盖同一行', async () => {
   const [sql, params] = mockExecute.mock.calls[0];
   expect(sql).toContain('INSERT INTO reader_settings');
   expect(sql).toContain('ON CONFLICT(id) DO UPDATE');
+  expect(params).toEqual([
+    1,
+    '#F5EFE0',
+    0.8,
+    18,
+    '#000000',
+    30,
+    16,
+  ]);
+});
+
+test('初始化默认设置时忽略已有记录', async () => {
+  await ensureReaderSettings(SETTINGS);
+
+  const [sql, params] = mockExecute.mock.calls[0];
+  expect(sql).toContain('INSERT OR IGNORE INTO reader_settings');
   expect(params).toEqual([
     1,
     '#F5EFE0',
