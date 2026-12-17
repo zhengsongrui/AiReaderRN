@@ -1,21 +1,17 @@
 /**
  * 听书统一入口：业务层只 import 这个文件
  *
- * 负责三件事：记住当前用哪个引擎、懒创建并缓存引擎实例、把调用原样转发过去。
- * 切换引擎后业务侧无需任何改动，仍调用同样的 speakText / stopTts。
+ * 负责三件事：懒创建并缓存引擎实例、串好 prepare + speak、用朗读代次防止过期请求发声。
+ * 目前固定使用系统语音引擎；以后接入多引擎时在 engines/index.ts 扩展工厂即可，业务侧无需改动。
  */
 import { createTtsEngine } from './engines';
-import type { TtsEngineId } from './engines';
 import type { TtsEngine } from './types/ttsEngine.types';
 
-/** 当前引擎 id：本轮只存内存，默认系统语音 */
-let engineId: TtsEngineId = 'system';
-
-/** 当前引擎实例：懒创建；切引擎时置空，下次调用按新 id 重建 */
+/** 当前引擎实例：懒创建；null 表示尚未创建 */
 let engine: TtsEngine | null = null;
 
 /**
- * 朗读代次：stopTts / 新 speakText / 切引擎都会自增。
+ * 朗读代次：stopTts / 新 speakText 都会自增。
  * speakText 在 prepare 返回后比对代次，过期则不再发声，避免暂停瞬间漏停。
  */
 let generation = 0;
@@ -27,30 +23,10 @@ function createCancelledError(): Error {
   return error;
 }
 
-/** 读取当前引擎 id */
-export function getTtsEngineId(): TtsEngineId {
-  return engineId;
-}
-
-/**
- * 切换引擎：先停掉旧引擎再丢弃实例，避免切换后两路一起发声。
- * 设置页以后直接调它即可。
- */
-export function setTtsEngine(id: TtsEngineId): void {
-  if (id === engineId) {
-    return;
-  }
-  // 作废进行中的准备流程，避免旧引擎在切换后继续发声
-  generation += 1;
-  engine?.stop();
-  engine = null;
-  engineId = id;
-}
-
 /** 取当前引擎实例，没有就创建 */
 function getEngine(): TtsEngine {
   if (!engine) {
-    engine = createTtsEngine(engineId);
+    engine = createTtsEngine();
   }
   return engine;
 }
@@ -60,7 +36,7 @@ export async function speakText(text: string): Promise<void> {
   const current = getEngine();
   const myGeneration = ++generation;
   await current.prepare();
-  // prepare 期间被 stopTts / 新请求顶替 / 切引擎：本次不再发声
+  // prepare 期间被 stopTts / 新请求顶替：本次不再发声
   if (myGeneration !== generation) {
     throw createCancelledError();
   }
@@ -79,9 +55,7 @@ export function isTtsCancelled(error: unknown): boolean {
 }
 
 /*
- * 预留（本轮只写注释，不实现）：
- * 1. 引擎 id 持久化：设置页保存后读库拿到 id，校验 isTtsEngineId 通过再调 setTtsEngine(id)，
- *    非法或缺失则回落 'system'；
- * 2. 引擎列表渲染：设置页直接遍历 engines/index.ts 的 TTS_ENGINES 取 id 与 label；
- * 3. 预初始化：需要提前热引擎时再加 prepareTts()，内部调 getEngine().prepare()。
+ * 后续接入点（本轮不实现）：
+ * 1. 多引擎切换：设置页保存引擎 id 后，在此记录当前 id 并重建引擎实例（先停旧引擎）；
+ * 2. 预初始化：需要提前热引擎时再导出 prepareTts()。
  */

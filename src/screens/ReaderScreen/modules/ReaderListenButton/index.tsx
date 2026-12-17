@@ -47,7 +47,7 @@ function ReaderListenButton({
             following ? undefined : styles.followTextInactive,
           ]}
         >
-          跟字
+          跟
         </Text>
       </Pressable>
 

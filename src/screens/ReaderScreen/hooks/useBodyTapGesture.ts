@@ -6,7 +6,7 @@
  * - 换章时调用 resetGesture，避免旧手势标记残留、把新章的点击误判为滚动。
  */
 
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import type { GestureResponderEvent } from 'react-native';
 
 import type {
@@ -29,16 +29,19 @@ export function useBodyTapGesture(onTap: () => void): BodyTapGesture {
   const dragged = useRef(false);
   /** 是否处于惯性滚动中，避免点停滚动时误触发 onTap */
   const momentum = useRef(false);
+  /** 最新 onTap：调用方每次渲染可能传入新函数，用 ref 保持手势回调引用稳定 */
+  const onTapRef = useRef(onTap);
+  onTapRef.current = onTap;
 
-  const onTouchStart = (event: GestureResponderEvent) => {
+  const onTouchStart = useCallback((event: GestureResponderEvent) => {
     touchStart.current = {
       x: event.nativeEvent.pageX,
       y: event.nativeEvent.pageY,
     };
     dragged.current = false;
-  };
+  }, []);
 
-  const onTouchEnd = (event: GestureResponderEvent) => {
+  const onTouchEnd = useCallback((event: GestureResponderEvent) => {
     const start = touchStart.current;
     touchStart.current = null;
     // 没有起点、已拖动或仍在惯性滚动中：不判定为点按
@@ -51,31 +54,32 @@ export function useBodyTapGesture(onTap: () => void): BodyTapGesture {
     if (moved > TAP_MOVE_LIMIT) {
       return;
     }
-    onTap();
-  };
+    onTapRef.current();
+  }, []);
 
-  const onTouchCancel = () => {
+  const onTouchCancel = useCallback(() => {
     touchStart.current = null;
     dragged.current = false;
-  };
+  }, []);
 
-  const onScrollBeginDrag = () => {
+  const onScrollBeginDrag = useCallback(() => {
     dragged.current = true;
-  };
+  }, []);
 
-  const onMomentumScrollBegin = () => {
+  const onMomentumScrollBegin = useCallback(() => {
     momentum.current = true;
-  };
+  }, []);
 
-  const onMomentumScrollEnd = () => {
+  const onMomentumScrollEnd = useCallback(() => {
     momentum.current = false;
-  };
+  }, []);
 
-  const resetGesture = () => {
+  /** 清空本次手势标记：换章等列表重建场景调用 */
+  const resetGesture = useCallback(() => {
     touchStart.current = null;
     dragged.current = false;
     momentum.current = false;
-  };
+  }, []);
 
   return {
     onTouchStart,

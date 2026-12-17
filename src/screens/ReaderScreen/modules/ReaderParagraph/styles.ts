@@ -1,7 +1,7 @@
 /**
  * 阅读页 · 正文段落样式
  *
- * 只负责单段正文的版式；外层内边距仍由阅读页的 bodyContent 控制。
+ * 只负责单段正文的版式；外层内边距仍由 ReaderBody 的 bodyContent 控制。
  */
 
 import { StyleSheet } from 'react-native';

@@ -85,10 +85,14 @@ export function getSentenceText(
   layout: ParagraphLayout[],
   sentenceIndex: number,
 ): string {
-  const paragraphIndex = findParagraphBySentence(layout, sentenceIndex);
+  // 与 findParagraphBySentence 保持同一取整规则，避免浮点句序号定位到段落却取不到句
+  const safeIndex = Number.isFinite(sentenceIndex)
+    ? Math.floor(sentenceIndex)
+    : -1;
+  const paragraphIndex = findParagraphBySentence(layout, safeIndex);
   if (paragraphIndex < 0) {
     return '';
   }
   const start = paragraphStartSentence(layout, paragraphIndex);
-  return layout[paragraphIndex].sentences[sentenceIndex - start] ?? '';
+  return layout[paragraphIndex].sentences[safeIndex - start] ?? '';
 }

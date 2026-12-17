@@ -5,7 +5,10 @@
  * - 全部为纯函数 / 常量，不依赖 React 组件，便于单元测试。
  */
 
-import type { ReaderSettings } from '../../types/reader.types';
+import type {
+  ReaderFontWeight,
+  ReaderSettings,
+} from '../../types/reader.types';
 
 /**
  * 默认外观：米黄纸底 + 深色字，字号与行高按长文阅读舒适度取值。
@@ -15,6 +18,7 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   backgroundColor: '#F5EFE0',
   backgroundOpacity: 1,
   fontSize: 18,
+  fontWeight: 'normal',
   fontColor: '#1D2129',
   lineHeight: 32,
   paragraphSpacing: 16,
@@ -40,6 +44,15 @@ export const FONT_COLORS: string[] = [
   '#FFFFFF',
 ];
 
+/** 字体粗细档位：value 入库，label 供设置弹窗展示 */
+export const FONT_WEIGHT_OPTIONS: {
+  value: ReaderFontWeight;
+  label: string;
+}[] = [
+  { value: 'normal', label: '常规' },
+  { value: 'bold', label: '加粗' },
+];
+
 /** 字号范围与步长（px） */
 export const FONT_SIZE_MIN = 12;
 export const FONT_SIZE_MAX = 28;
@@ -60,8 +73,8 @@ export const OPACITY_MIN = 0.3;
 export const OPACITY_MAX = 1;
 export const OPACITY_STEP = 0.1;
 
-/** 把数值夹取到 [min, max] 内 */
-export function clamp(value: number, min: number, max: number): number {
+/** 把数值夹取到 [min, max] 内（仅本文件使用） */
+function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
@@ -115,7 +128,7 @@ export function getReaderBackground(settings: ReaderSettings): string {
 }
 
 /**
- * 正文文本样式：字号、行高、字色与段间距。
+ * 正文文本样式：字号、行高、字重、字色与段间距。
  *
  * 返回新对象，供阅读页 useMemo 缓存；设置未变化时引用稳定，段落 memo 不会重渲。
  */
@@ -124,6 +137,7 @@ export function getReaderTextStyle(settings: ReaderSettings) {
     fontSize: settings.fontSize,
     lineHeight: settings.lineHeight,
     color: settings.fontColor,
+    fontWeight: settings.fontWeight,
     marginBottom: settings.paragraphSpacing,
   };
 }

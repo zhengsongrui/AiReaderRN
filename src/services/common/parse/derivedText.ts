@@ -12,7 +12,7 @@ import { getBookKey } from '../bookKey';
 import type { DerivedTextWriter } from './types/parse.types';
 
 /** 派生正文目录：应用私有文档目录下的 text 子目录 */
-export const DERIVED_TEXT_DIR = `${fs.dirs.DocumentDir}/text`;
+const DERIVED_TEXT_DIR = `${fs.dirs.DocumentDir}/text`;
 
 /** 由原书路径取派生正文路径：text/{书名}.txt */
 export function getDerivedTextPath(filePath: string): string {

@@ -2,8 +2,8 @@
  * 阅读页 · 阅读设置底部弹窗
  *
  * - 载体：RN 内置 Modal，半透明遮罩 + 底部卡片，点击遮罩或“完成”关闭。
- * - 六项设置：背景色、背景透明度、字体大小、字体颜色、行间距、段间距。
- * - 颜色用预置色板点选，数值项用 −/+ 档位按钮，不引入原生滑杆依赖。
+ * - 七项设置：背景色、背景透明度、字体大小、字体粗细、字体颜色、行间距、段间距。
+ * - 颜色用预置色板点选，数值项用 −/+ 档位按钮，字重用常规 / 加粗两档按钮，不引入原生滑杆依赖。
  * - 修改即时抛给阅读页生效；持久化由 useReaderSettings 负责，本组件不碰数据库。
  */
 
@@ -16,6 +16,7 @@ import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   FONT_SIZE_STEP,
+  FONT_WEIGHT_OPTIONS,
   LINE_HEIGHT_MAX,
   LINE_HEIGHT_MIN,
   LINE_HEIGHT_STEP,
@@ -219,6 +220,35 @@ function ReaderSettingsSheet({
             onDecrease={() => stepFontSize(-FONT_SIZE_STEP)}
             onIncrease={() => stepFontSize(FONT_SIZE_STEP)}
           />
+
+          {/* 字体粗细：常规 / 加粗两档点选 */}
+          <View style={styles.row}>
+            <Text style={styles.label}>字体粗细</Text>
+            <View style={styles.options}>
+              {FONT_WEIGHT_OPTIONS.map(option => {
+                const selected = settings.fontWeight === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    style={[styles.option, selected && styles.optionSelected]}
+                    onPress={() => onChange({ fontWeight: option.value })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`字体粗细 ${option.label}`}
+                    accessibilityState={{ selected }}
+                  >
+                    <Text
+                      style={[
+                        styles.optionText,
+                        selected && styles.optionTextSelected,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
 
           {/* 字体颜色：与背景色板独立，深色背景可切到白色 */}
           <ColorRow

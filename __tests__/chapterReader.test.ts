@@ -20,9 +20,15 @@ jest.mock('../src/db/parsedBookRepo', () => ({
   findParsedBook: jest.fn(),
 }));
 
-jest.mock('../src/services/common/parse/textDecoder', () => ({
-  decodeFile: jest.fn(),
-}));
+jest.mock('../src/services/common/parse/textDecoder', () => {
+  const actual = jest.requireActual(
+    '../src/services/common/parse/textDecoder',
+  );
+  return {
+    ...actual,
+    decodeFile: jest.fn(),
+  };
+});
 
 /** 把 mock 后的 fs 收窄成测试需要的方法 */
 const mockedFs = fs as unknown as {
@@ -77,6 +83,16 @@ test('派生正文缺失时回退原书解码并按字符偏移切片', async ()
   await expect(readChapterText(BOOK, CHAPTER)).resolves.toBe('正文一');
 
   expect(mockedDecodeFile).toHaveBeenCalledWith(BOOK.id, 100, 'utf8');
+});
+
+test('降级路径先归一 BOM 与 CRLF 再按字符偏移切片', async () => {
+  mockedFs.exists.mockResolvedValueOnce(false);
+  mockedFs.stat.mockResolvedValueOnce({ size: 200, lastModified: 2 });
+  mockedFindParsedBook.mockResolvedValueOnce({ encoding: 'utf8' });
+  // 原始解码结果带 BOM 与 CRLF；章节偏移基于规范化后的文本
+  mockedDecodeFile.mockResolvedValueOnce('\uFEFF第一章\r\n正文一\r\n第二章');
+
+  await expect(readChapterText(BOOK, CHAPTER)).resolves.toBe('正文一');
 });
 
 test('旧数据没有字节区间时不读派生正文', async () => {

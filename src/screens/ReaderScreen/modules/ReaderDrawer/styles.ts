@@ -1,7 +1,8 @@
 /**
  * 左侧抽屉样式
  *
- * - 面板宽度按屏宽比例给，平板用 maxWidth 收住。
+ * - 面板宽度按屏宽比例给，平板用 maxWidth 收住；组件按同一规则计算左滑出距离。
+ * - 面板与遮罩由动画驱动显隐，样式只负责最终尺寸与外观。
  * - 行高固定为 44，与组件内的 CHAPTER_ROW_HEIGHT 保持一致。
  */
 
@@ -12,7 +13,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
   },
-  // 遮罩：绝对铺满，点击关闭
+  // 遮罩：绝对铺满，透明度由动画进度控制
   backdrop: {
     position: 'absolute',
     top: 0,
@@ -20,6 +21,10 @@ export const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     backgroundColor: 'rgba(0, 0, 0, 0.35)',
+  },
+  // 遮罩内的点击层：撑满遮罩区域，负责响应关闭
+  backdropPress: {
+    flex: 1,
   },
   // 左侧面板：占屏宽 82%，右侧圆角 + 阴影
   panel: {

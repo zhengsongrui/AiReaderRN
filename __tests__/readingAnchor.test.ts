@@ -61,6 +61,12 @@ test('取指定句文本与原文一致', () => {
   expect(getSentenceText(layout, 5)).toBe('第三段第三句。');
 });
 
+test('非整数句序号按向下取整规则取句', () => {
+  expect(getSentenceText(layout, 2.9)).toBe('第二段第一句。');
+  expect(getSentenceText(layout, -0.1)).toBe('');
+  expect(getSentenceText(layout, Number.NaN)).toBe('');
+});
+
 test('句序号越界时取到空串', () => {
   expect(getSentenceText(layout, -1)).toBe('');
   expect(getSentenceText(layout, 6)).toBe('');

@@ -9,7 +9,6 @@
  * - 其他（'init' / 'engine' / 'network' 等）：需要提示用户。
  *
  * 预留（本轮只留注释，不实现）：
- * - createCancelledError()：给以后 HTTP 引擎 abort 时构造带 code 的错误用；
  * - speak 的第二参 options（语速 / 音色 / 情感）：接入时给 speak 加可选参数即可，
  *   不传时各引擎使用自身默认配置，现有引擎与调用点不受影响。
  */

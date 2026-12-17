@@ -2,7 +2,7 @@
  * 阅读设置弹窗 · 静态样式
  *
  * - 只承载 StyleSheet 定义，底部安全区留白由组件按运行期 insets 叠加。
- * - 每行统一 52 高、发丝分隔线，色板与档位两种控件共用同一套行版式。
+ * - 每行最小 40 高、发丝分隔线，色板与档位两种控件共用同一套行版式。
  */
 
 import { StyleSheet } from 'react-native';
@@ -48,7 +48,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  // 设置行：标题 + 控件，压缩行高以在一屏内展示全部六项
+  // 设置行：标题 + 控件，压缩行高以在一屏内展示全部七项
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -83,6 +83,34 @@ export const styles = StyleSheet.create({
   swatchSelected: {
     borderWidth: 2,
     borderColor: '#1668DC',
+  },
+  // 选项组：字重档位靠右横排
+  options: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  // 选项按钮：小号描边按钮，选中态覆盖蓝边与浅蓝底
+  option: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D9D9D9',
+    backgroundColor: '#FFFFFF',
+  },
+  optionSelected: {
+    borderColor: '#1668DC',
+    backgroundColor: '#E8F3FF',
+  },
+  optionText: {
+    fontSize: 13,
+    color: '#4E5969',
+  },
+  optionTextSelected: {
+    color: '#1668DC',
+    fontWeight: '600',
   },
   // 档位控件：− 值 + 靠右排列
   stepper: {

@@ -13,8 +13,8 @@ const SETTINGS_ID = 1;
 
 /** 设置表字段与占位符：保存与初始化共用，避免两处字段顺序不一致 */
 const SETTINGS_COLUMNS =
-  'id, background_color, background_opacity, font_size, font_color, line_height, paragraph_spacing';
-const SETTINGS_PLACEHOLDERS = '?, ?, ?, ?, ?, ?, ?';
+  'id, background_color, background_opacity, font_size, font_weight, font_color, line_height, paragraph_spacing';
+const SETTINGS_PLACEHOLDERS = '?, ?, ?, ?, ?, ?, ?, ?';
 
 /** 重复保存时覆盖同一行 */
 const UPSERT_SQL = `INSERT INTO reader_settings (${SETTINGS_COLUMNS})
@@ -23,6 +23,7 @@ const UPSERT_SQL = `INSERT INTO reader_settings (${SETTINGS_COLUMNS})
     background_color = excluded.background_color,
     background_opacity = excluded.background_opacity,
     font_size = excluded.font_size,
+    font_weight = excluded.font_weight,
     font_color = excluded.font_color,
     line_height = excluded.line_height,
     paragraph_spacing = excluded.paragraph_spacing;`;
@@ -41,6 +42,7 @@ function settingsValues(settings: ReaderSettings): (string | number)[] {
     settings.backgroundColor,
     settings.backgroundOpacity,
     settings.fontSize,
+    settings.fontWeight,
     settings.fontColor,
     settings.lineHeight,
     settings.paragraphSpacing,
@@ -55,7 +57,7 @@ function settingsValues(settings: ReaderSettings): (string | number)[] {
 export async function loadReaderSettings(): Promise<ReaderSettings | null> {
   const db = await getDb();
   const result = await db.execute(
-    `SELECT background_color, background_opacity, font_size,
+    `SELECT background_color, background_opacity, font_size, font_weight,
             font_color, line_height, paragraph_spacing
      FROM reader_settings WHERE id = ?;`,
     [SETTINGS_ID],
@@ -68,6 +70,8 @@ export async function loadReaderSettings(): Promise<ReaderSettings | null> {
     backgroundColor: String(row.background_color),
     backgroundOpacity: Number(row.background_opacity),
     fontSize: Number(row.font_size),
+    // 字重只保留常规 / 加粗：历史数据中的 medium 等非 bold 值一律归一到常规
+    fontWeight: row.font_weight === 'bold' ? 'bold' : 'normal',
     fontColor: String(row.font_color),
     lineHeight: Number(row.line_height),
     paragraphSpacing: Number(row.paragraph_spacing),

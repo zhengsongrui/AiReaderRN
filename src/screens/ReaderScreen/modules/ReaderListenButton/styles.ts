@@ -40,7 +40,7 @@ export const styles = StyleSheet.create({
   },
   // 跟字按钮文字：开启时用深色字，在橙黄底上保证对比
   followText: {
-    fontSize: 12,
+    fontSize: 18,
     lineHeight: 16,
     color: '#1D2129',
   },

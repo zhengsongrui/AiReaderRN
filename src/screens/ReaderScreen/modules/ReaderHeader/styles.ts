@@ -7,7 +7,7 @@
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
-  // 顶栏容器：返回 / 书名 / 计数三栏横排
+  // 顶栏容器：返回 / 书名 / 右侧占位三栏横排
   header: {
     flexDirection: 'row',
     alignItems: 'center',

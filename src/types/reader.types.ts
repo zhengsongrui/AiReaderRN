@@ -21,6 +21,9 @@ export type ReadingAnchor = {
   sentenceIndex: number;
 };
 
+/** 正文粗细档位：常规 / 加粗 */
+export type ReaderFontWeight = 'normal' | 'bold';
+
 /** 阅读页外观设置：全局一份，所有书共用，重启后保留 */
 export type ReaderSettings = {
   /** 阅读背景色（十六进制） */
@@ -29,6 +32,8 @@ export type ReaderSettings = {
   backgroundOpacity: number;
   /** 正文字号（px） */
   fontSize: number;
+  /** 正文字重档位 */
+  fontWeight: ReaderFontWeight;
   /** 正文颜色（十六进制） */
   fontColor: string;
   /** 行高（px），控制句内行与行之间的距离 */

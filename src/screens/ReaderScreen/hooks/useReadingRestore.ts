@@ -55,11 +55,10 @@ export function useReadingRestore({
 
   /** 取消当前恢复：用户主动跳章 / 听书自动切章时调用，之后不再自动回跳 */
   const cancelRestore = useCallback(() => {
+    // 标记为已恢复，之后不再自动回跳；清理动作与结束一次定位完全一致
     restoredRef.current = true;
-    restoringRef.current = false;
-    setRestoreTarget(null);
-    clearPendingScroll();
-  }, [clearPendingScroll]);
+    finishRestore();
+  }, [finishRestore]);
 
   /** 跳到指定锚点：复用恢复流程的定位与进度锁 */
   const jumpToAnchor = useCallback(

@@ -29,7 +29,7 @@ export type ListenViewFollowInput = {
   isParagraphVisible: (paragraphIndex: number) => boolean;
   /** 滚动到目标段落；正文列表未挂载时返回 false */
   scrollToParagraph: (paragraphIndex: number, animated: boolean) => boolean;
-  /** 听书自动切章回调：由页面重置定位与进度状态并切换章下标 */
+  /** 听书自动切章回调：由阅读页导航 Hook 重置定位与进度状态并切换章下标 */
   onSwitchChapter: (targetIndex: number, sentenceIndex: number) => void;
 };
 

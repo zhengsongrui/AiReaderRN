@@ -1,33 +1,37 @@
 /**
  * 阅读页 · 左侧抽屉（目录 / 书签）
  *
- * - 载体：RN 内置 Modal，遮罩点击、Android 返回键都能关闭，无需引入额外依赖。
- * - 结构：左侧面板 + 顶部两个 tab；目录为章节列表，书签为本书书签列表。
- * - 职责：只展示数据并向上抛“关闭 / 点击章节 / 点击或删除书签”，不读进度、不判断恢复语义。
+ * - 载体：RN 内置 Modal 并关闭内置动画，遮罩点击、Android 返回键都能关闭，无需引入额外依赖。
+ * - 显隐：面板从左侧滑入 / 向左滑出，遮罩同步淡入淡出；滑出结束才卸载列表。
+ * - 结构：左侧面板 + 顶部两个 tab；具体列表分别由 CatalogTab / BookmarksTab 两个子组件承载。
+ * - 职责：只负责抽屉骨架、tab 切换与动画，不读进度、不判断恢复语义。
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
-  FlatList,
+  Animated,
   Modal,
   Pressable,
   Text,
   View,
-  type FlatListInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { BookmarkRecord } from '../../../../types/bookmark.types';
+import { useSlideVisibility } from '../../hooks/useSlideVisibility';
 import type {
   DrawerTabButtonProps,
   DrawerTabKey,
   ReaderDrawerProps,
 } from '../../types/catalog.types';
+import BookmarksTab from './BookmarksTab';
+import CatalogTab from './CatalogTab';
 import { styles } from './styles';
 
-/** 章节行固定高度：与 styles.row 的 height 保持一致，供 getItemLayout 使用 */
-const CHAPTER_ROW_HEIGHT = 44;
+/** 面板宽度占屏宽比例：与 styles.panel 的 width 保持一致 */
+const PANEL_WIDTH_RATIO = 0.82;
+/** 面板宽度上限：与 styles.panel 的 maxWidth 保持一致 */
+const PANEL_MAX_WIDTH = 360;
 
 /** tab 按钮：激活时加粗并显示底部指示条 */
 function TabButton({ label, active, onPress }: DrawerTabButtonProps) {
@@ -41,7 +45,7 @@ function TabButton({ label, active, onPress }: DrawerTabButtonProps) {
   );
 }
 
-/** 左侧抽屉：目录列表 + 书签空态 */
+/** 左侧抽屉：目录 / 书签 tab 骨架与滑入动画 */
 function ReaderDrawer({
   visible,
   chapters,
@@ -57,61 +61,76 @@ function ReaderDrawer({
 }: ReaderDrawerProps) {
   // 顶部/底部安全区：面板自身贴边，内容按安全区内缩
   const insets = useSafeAreaInsets();
+  // 屏幕宽度：用于按面板实际宽度计算左滑出距离
+  const { width: windowWidth } = useWindowDimensions();
+  // 面板宽度：与 styles.panel 的 82% 屏宽 / 最大 360 保持一致
+  const panelWidth = Math.min(windowWidth * PANEL_WIDTH_RATIO, PANEL_MAX_WIDTH);
   // 当前 tab；每次重新打开都回到“目录”
   const [tab, setTab] = useState<DrawerTabKey>('catalog');
-  // 目录列表引用：initialScrollIndex 失败时用于兜底滚动
-  const listRef = useRef<FlatListInstance>(null);
+  // Modal 是否挂载：关闭后保留到滑出动画结束，保证面板能完整移出
+  const [rendered, setRendered] = useState(visible);
 
-  // 关闭时重置到目录 tab：下次打开的第一帧就是目录，不会先闪一下书签空态
+  // 滑出结束：卸载子树并重置到目录 tab，下次打开列表重新挂载、initialScrollIndex 重新生效
+  const handleHidden = useCallback(() => {
+    setRendered(false);
+    setTab('catalog');
+  }, []);
+
+  // 打开时先挂载 Modal，让滑入动画从已挂载的面板开始
   useEffect(() => {
-    if (!visible) {
-      setTab('catalog');
+    if (visible) {
+      setRendered(true);
     }
   }, [visible]);
 
-  // 关闭时整棵子树不渲染：下次打开列表重新挂载，initialScrollIndex 会重新生效
-  if (!visible) {
+  // 显隐进度：0 完全移出左侧，1 完全展开；滑出结束后由 handleHidden 卸载
+  const slide = useSlideVisibility(visible && rendered, handleHidden);
+
+  // 完全关闭后整棵子树不渲染：下次打开列表重新挂载，initialScrollIndex 会重新生效
+  if (!rendered) {
     return null;
   }
 
-  /** 打开时把当前章放在可视区偏上的位置，便于上下浏览 */
-  const initialScrollIndex =
-    chapters.length === 0
-      ? undefined
-      : Math.max(0, Math.min(currentIndex - 2, chapters.length - 1));
-
-  /** 删除书签前二次确认：确认后才向上抛删除事件，避免误触 */
-  const confirmRemoveBookmark = (bookmark: BookmarkRecord) => {
-    Alert.alert('删除书签', bookmark.excerpt, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: () => onRemoveBookmark(bookmark),
-      },
-    ]);
-  };
-
   return (
     <Modal
-      visible={visible}
+      visible={rendered}
       transparent
-      animationType="fade"
+      // 面板滑入滑出由内部 Animated 控制，Modal 不再使用内置动画
+      animationType="none"
       // Android 返回键关闭，与点击遮罩保持同一行为
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={styles.root}>
-        {/* 遮罩铺满全屏，点击关闭；面板在其之后渲染，不会被遮罩盖住点击区域 */}
-        <Pressable
-          style={styles.backdrop}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="关闭目录"
-        />
+      {/* 滑出阶段禁用触摸，避免动画进行中重复点击关闭或误触目录项 */}
+      <View pointerEvents={visible ? 'auto' : 'none'} style={styles.root}>
+        {/* 遮罩铺满全屏，随面板显隐同步淡入淡出；点击关闭 */}
+        <Animated.View style={[styles.backdrop, { opacity: slide }]}>
+          <Pressable
+            style={styles.backdropPress}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="关闭目录"
+          />
+        </Animated.View>
 
-        {/* 左侧面板：顶部避让状态栏，右侧圆角与阴影区分层级 */}
-        <View style={[styles.panel, { paddingTop: insets.top }]}>
+        {/* 左侧面板：顶部避让状态栏，右侧圆角与阴影区分层级；关闭时向左滑出 */}
+        <Animated.View
+          style={[
+            styles.panel,
+            {
+              paddingTop: insets.top,
+              // 进度 0 时整块面板移出屏幕左沿
+              transform: [
+                {
+                  translateX: slide.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-panelWidth, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
           <View style={styles.tabs}>
             <TabButton
               label="目录"
@@ -135,119 +154,24 @@ function ReaderDrawer({
           </View>
 
           {tab === 'catalog' ? (
-            <View style={styles.content}>
-              {chapters.length === 0 ? (
-                <View style={styles.empty}>
-                  <Text style={styles.emptyText}>
-                    {building
-                      ? `正在建立目录 ${percent}%`
-                      : '暂无章节'}
-                  </Text>
-                </View>
-              ) : (
-                <FlatList
-                  ref={listRef}
-                  // 常显纵向滚动条：目录较长时也能看出可滚动范围
-                  showsVerticalScrollIndicator
-                  persistentScrollbar
-                  data={chapters}
-                  // 章起点在全书内唯一，适合作为列表 key
-                  keyExtractor={item => String(item.start)}
-                  renderItem={({ item, index: chapterIndex }) => {
-                    const active = chapterIndex === currentIndex;
-                    return (
-                      <Pressable
-                        style={[styles.row, active && styles.rowActive]}
-                        onPress={() => onSelectChapter(chapterIndex)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`第${chapterIndex + 1}章 ${item.title}`}
-                      >
-                        <Text
-                          style={[styles.rowIndex, active && styles.rowTextActive]}
-                        >
-                          {chapterIndex + 1}
-                        </Text>
-                        <Text
-                          style={[styles.rowTitle, active && styles.rowTextActive]}
-                          numberOfLines={1}
-                        >
-                          {item.title}
-                        </Text>
-                      </Pressable>
-                    );
-                  }}
-                  // 固定行高，让千章目录也能直接按偏移定位
-                  getItemLayout={(_, chapterIndex) => ({
-                    length: CHAPTER_ROW_HEIGHT,
-                    offset: CHAPTER_ROW_HEIGHT * chapterIndex,
-                    index: chapterIndex,
-                  })}
-                  initialScrollIndex={initialScrollIndex}
-                  initialNumToRender={20}
-                  // 目标行尚未测量时按固定行高兜底滚动
-                  onScrollToIndexFailed={info => {
-                    listRef.current?.scrollToOffset({
-                      offset: info.index * CHAPTER_ROW_HEIGHT,
-                      animated: false,
-                    });
-                  }}
-                  contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-                  ListFooterComponent={
-                    building ? (
-                      <Text style={styles.footerHint}>
-                        目录建立中 {percent}%…
-                      </Text>
-                    ) : undefined
-                  }
-                />
-              )}
-            </View>
+            <CatalogTab
+              chapters={chapters}
+              currentIndex={currentIndex}
+              building={building}
+              percent={percent}
+              bottomInset={insets.bottom}
+              onSelectChapter={onSelectChapter}
+            />
           ) : (
-            <View style={styles.content}>
-              {bookmarks.length === 0 ? (
-                <View style={[styles.empty, { paddingBottom: insets.bottom }]}>
-                  <Text style={styles.emptyText}>
-                    {bookmarksReady ? '暂无书签' : '正在读取书签'}
-                  </Text>
-                </View>
-              ) : (
-                <FlatList
-                  data={bookmarks}
-                  // 章起点 + 句序号唯一确定一条书签
-                  keyExtractor={item =>
-                    `${item.chapterStart}:${item.sentenceIndex}`
-                  }
-                  renderItem={({ item }) => (
-                    <View style={styles.bookmarkRow}>
-                      <Pressable
-                        style={styles.bookmarkInfo}
-                        onPress={() => onSelectBookmark(item)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`跳转到${item.chapterTitle}的书签`}
-                      >
-                        <Text style={styles.bookmarkTitle} numberOfLines={1}>
-                          {item.chapterTitle}
-                        </Text>
-                        <Text style={styles.bookmarkExcerpt} numberOfLines={1}>
-                          {item.excerpt}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        style={styles.bookmarkDelete}
-                        onPress={() => confirmRemoveBookmark(item)}
-                        accessibilityRole="button"
-                        accessibilityLabel="删除书签"
-                      >
-                        <Text style={styles.bookmarkDeleteText}>删除</Text>
-                      </Pressable>
-                    </View>
-                  )}
-                  contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-                />
-              )}
-            </View>
+            <BookmarksTab
+              bookmarks={bookmarks}
+              bookmarksReady={bookmarksReady}
+              bottomInset={insets.bottom}
+              onSelectBookmark={onSelectBookmark}
+              onRemoveBookmark={onRemoveBookmark}
+            />
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

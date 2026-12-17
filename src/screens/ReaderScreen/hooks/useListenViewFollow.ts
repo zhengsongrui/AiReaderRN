@@ -37,6 +37,9 @@ export function useListenViewFollow({
   const followingRef = useRef(false);
   /** 跟随滚动锁的解锁定时器 */
   const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 最新播放句：跨章 effect 只在换章时触发，避免每句都重新查找章节 */
+  const playingSentenceRef = useRef(playingSentence);
+  playingSentenceRef.current = playingSentence;
 
   /** 切换跟字开关 */
   const toggleFollow = useCallback(() => {
@@ -51,6 +54,14 @@ export function useListenViewFollow({
       lockTimerRef.current = null;
     }
   }, []);
+
+  /** 加锁标记正在自动跟随滚动，并在延迟后统一解锁（复用 releaseFollowLock 清理） */
+  const lockFollowScroll = useCallback(() => {
+    // 先清掉可能残留的旧锁与定时器，再重新加锁
+    releaseFollowLock();
+    followingRef.current = true;
+    lockTimerRef.current = setTimeout(releaseFollowLock, FOLLOW_LOCK_DELAY);
+  }, [releaseFollowLock]);
 
   /** 是否处于自动跟随滚动中 */
   const isFollowingScroll = useCallback(() => followingRef.current, []);
@@ -75,7 +86,7 @@ export function useListenViewFollow({
 
     // 自动切章不算用户主动翻章：先清理跟随滚动锁
     releaseFollowLock();
-    onSwitchChapter(targetIndex, playingSentence ?? 0);
+    onSwitchChapter(targetIndex, playingSentenceRef.current ?? 0);
   }, [
     chapterIndex,
     chapters,
@@ -83,7 +94,6 @@ export function useListenViewFollow({
     listening,
     onSwitchChapter,
     playingChapterStart,
-    playingSentence,
     releaseFollowLock,
   ]);
 
@@ -114,19 +124,13 @@ export function useListenViewFollow({
     }
 
     // 标记跟随滚动进行中（阻止写进度），FOLLOW_LOCK_DELAY 后自动解锁
-    followingRef.current = true;
-    if (lockTimerRef.current) {
-      clearTimeout(lockTimerRef.current);
-    }
-    lockTimerRef.current = setTimeout(() => {
-      followingRef.current = false;
-      lockTimerRef.current = null;
-    }, FOLLOW_LOCK_DELAY);
+    lockFollowScroll();
   }, [
     followView,
     isParagraphVisible,
     listening,
     loading,
+    lockFollowScroll,
     paragraphs,
     scrollToParagraph,
     speakingSentence,

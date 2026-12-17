@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { Alert } from 'react-native';
 
 import {
   getListenPlayerState,
@@ -16,6 +17,7 @@ import {
   resumeListen,
   startListen,
   stopListen,
+  subscribeListenError,
   subscribeListenPlayer,
 } from '../../../services/reader/listen/listenPlayer';
 import type { ShelfBook } from '../../../types/book.types';
@@ -62,6 +64,15 @@ export function useListenMode(
       playFrom(chapterStart, sentenceIndex);
     },
     [chapterStart],
+  );
+
+  // 播放器错误文案由 UI 层负责弹窗提示，service 层不直接依赖 Alert
+  useEffect(
+    () =>
+      subscribeListenError(message => {
+        Alert.alert('无法朗读', message);
+      }),
+    [],
   );
 
   // 离开阅读页时停止发声并清理听书状态

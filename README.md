@@ -42,9 +42,13 @@ AiReaderRN/
     │       │   ├── useChapterContent.ts
     │       │   ├── useListenMode.ts
     │       │   ├── useListenViewFollow.ts
+    │       │   ├── useReaderChrome.ts
+    │       │   ├── useReaderNavigation.ts
+    │       │   ├── useReaderScrollbar.ts
     │       │   ├── useReaderSettings.ts
     │       │   ├── useReadingProgress.ts
-    │       │   └── useReadingRestore.ts
+    │       │   ├── useReadingRestore.ts
+    │       │   └── useSlideVisibility.ts
     │       ├── types/          # 页面业务类型（按业务拆分）
     │       │   ├── bodyList.types.ts
     │       │   ├── bodyScroll.types.ts
@@ -52,16 +56,21 @@ AiReaderRN/
     │       │   ├── bookmarks.types.ts
     │       │   ├── catalog.types.ts
     │       │   ├── chapterContent.types.ts
+    │       │   ├── chrome.types.ts
     │       │   ├── listen.types.ts
     │       │   ├── listenFollow.types.ts
     │       │   ├── paragraph.types.ts
     │       │   ├── readerActions.types.ts
+    │       │   ├── readerBody.types.ts
+    │       │   ├── readerNavigation.types.ts
     │       │   ├── readerSettings.types.ts
     │       │   ├── readingProgress.types.ts
-    │       │   └── readingRestore.types.ts
+    │       │   ├── readingRestore.types.ts
+    │       │   └── scrollbar.types.ts
     │       └── modules/        # 页面内部组件（操作栏、抽屉、页眉页脚等）
     │           ├── ReaderActionBar/
-    │           ├── ReaderDrawer/
+    │           ├── ReaderBody/
+    │           ├── ReaderDrawer/     # index.tsx 抽屉骨架 + CatalogTab / BookmarksTab 子视图
     │           ├── ReaderFooter/
     │           ├── ReaderHeader/
     │           ├── ReaderHint/
@@ -88,7 +97,7 @@ AiReaderRN/
 - `src/screens/<页面>/hooks/`：只服务单个页面的 Hook 放在页面内，避免顶层 `hooks` 膨胀。
 - `src/hooks/`：仅存放被两个及以上页面共用的 Hook（如 `useBookParseState`）。
 - `src/services/<场景>/`：不依赖 React 组件的纯函数按使用场景归类；跨场景共用的放 `common/`。
-- `src/screens/<页面>/modules/`：页面内部组件各自独立目录，组件与样式文件成对出现。
+- `src/screens/<页面>/modules/`：页面内部组件各自独立目录，组件与样式文件成对出现；模块内部私有子组件可作同目录文件并复用本模块样式（如 `ReaderDrawer/CatalogTab.tsx`）。
 - `src/types/*.types.ts`：仅被两个及以上业务使用的类型才放最外层公共 `types`。
 - `src/screens/<页面>/types/`：页面专属类型放页面内，并按业务拆分（如 `bookmarks.types.ts`），不按 hooks / components 分层。
 - `src/db/types/`、`src/services/<场景>/types/`：仅服务该业务内部的类型放业务目录下。

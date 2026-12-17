@@ -47,6 +47,17 @@ test('正文样式按设置生成', () => {
     fontSize: 18,
     lineHeight: 32,
     color: '#1D2129',
+    fontWeight: 'normal',
     marginBottom: 16,
   });
+});
+
+test('字体粗细档位映射为字重', () => {
+  // 仅保留常规 / 加粗两档：加粗映射为 bold
+  expect(
+    getReaderTextStyle({
+      ...DEFAULT_READER_SETTINGS,
+      fontWeight: 'bold',
+    }).fontWeight,
+  ).toBe('bold');
 });

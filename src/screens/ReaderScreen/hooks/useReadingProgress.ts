@@ -108,18 +108,13 @@ export function useReadingProgress(bookKey: string): ReadingProgressResult {
 
       pendingRef.current = anchor;
       clearTimer();
+      // 定时结束统一交给 flush 落盘，与其它入口共用同一段逻辑
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
-        const pending = pendingRef.current;
-        if (!pending) {
-          return;
-        }
-        pendingRef.current = null;
-        savedRef.current = pending;
-        saveReadingProgress(bookKey, pending).catch(() => {});
+        flush();
       }, SAVE_DELAY);
     },
-    [bookKey, clearTimer],
+    [clearTimer, flush],
   );
 
   return { progress, saveAnchor };

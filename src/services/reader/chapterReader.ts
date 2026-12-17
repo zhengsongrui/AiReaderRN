@@ -14,7 +14,7 @@ import type { ParsedChapterSpan } from '../../types/parse.types';
 import { findParsedBook } from '../../db/parsedBookRepo';
 import { getBookKey } from '../common/bookKey';
 import { getDerivedTextPath } from '../common/parse/derivedText';
-import { decodeFile } from '../common/parse/textDecoder';
+import { createStreamNormalizer, decodeFile } from '../common/parse/textDecoder';
 
 /** 派生正文固定为 UTF-8 */
 const UTF8_LABEL = 'utf-8';
@@ -67,8 +67,11 @@ async function readSourceChapter(
   if (!parsed) {
     throw new Error('这本书还没有可用的解析记录');
   }
-  const text = await decodeFile(book.id, stat.size, parsed.encoding);
-  return text.slice(chapter.contentStart, chapter.end);
+  const raw = await decodeFile(book.id, stat.size, parsed.encoding);
+  // 章节偏移基于规范化文本（去 BOM、换行归一为 \n）；降级路径也要做同样的归一
+  const normalizer = createStreamNormalizer();
+  const normalized = `${normalizer.push(raw)}${normalizer.flush()}`;
+  return normalized.slice(chapter.contentStart, chapter.end);
 }
 
 /** 读取一章正文：优先派生正文，缺失时回退原书解码 */

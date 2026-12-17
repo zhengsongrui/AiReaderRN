@@ -2,8 +2,9 @@
  * 正文列表程序化滚动 Hook
  *
  * - 把正文 FlatList 的引用、程序化滚动与 scrollToIndex 失败兜底收在一处。
- * - 每次滚动请求带自增 token：失败回调只处理最近一次请求，目标已变化则自动放弃。
+ * - 滚动请求以待办对象身份区分：失败回调只处理最近一次请求，目标已变化则自动放弃。
  * - 帧回调与 80ms 重试定时器在卸载时统一清理，避免离开页面后仍尝试滚动。
+ * - 段落定位按顶部浮层偏移做 viewOffset 避让，避免目标段落被顶栏遮挡。
  */
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -17,26 +18,33 @@ const MAX_SCROLL_RETRY = 2;
 /** 按平均高度估算偏移后，隔多久再次尝试定位（毫秒） */
 const RETRY_DELAY = 80;
 
-/** 一次待执行的滚动请求：目标段落、是否动画、已重试次数与唯一标识 */
+/** 一次待执行的滚动请求：目标段落、是否动画与已重试次数 */
 type PendingScroll = {
   index: number;
   animated: boolean;
   attempts: number;
-  token: number;
 };
 
-/** 正文滚动控制 Hook */
-export function useBodyScroll(): BodyScroll {
+/**
+ * 正文滚动控制 Hook
+ *
+ * @param topOffset 顶部避让偏移（顶栏高度 + 正文顶部边距）
+ */
+export function useBodyScroll(topOffset: number): BodyScroll {
   /** 正文列表引用 */
   const bodyRef = useRef<FlatListInstance>(null);
-  /** 最近一次滚动请求；null 表示没有待处理定位 */
+  /** 最近一次滚动请求；null 表示没有待处理定位。对象身份即请求身份 */
   const pendingRef = useRef<PendingScroll | null>(null);
-  /** 滚动请求自增标识：用于让旧请求的帧回调 / 重试自动失效 */
-  const tokenRef = useRef(0);
   /** 等待渲染帧的滚动请求 */
   const frameRef = useRef<number | null>(null);
   /** 滚动失败后的重试定时器 */
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * 顶部避让偏移：用 ref 保存最新值，保持滚动回调引用稳定，
+   * 避免顶栏高度测量变化时重复触发恢复 / 听书跟随 effect。
+   */
+  const topOffsetRef = useRef(topOffset);
+  topOffsetRef.current = topOffset;
 
   /** 取消尚未执行的帧回调 */
   const cancelFrame = useCallback(() => {
@@ -74,7 +82,13 @@ export function useBodyScroll(): BodyScroll {
       list.scrollToOffset({ offset: 0, animated });
       return;
     }
-    list.scrollToIndex({ index, viewPosition: 0, animated });
+    list.scrollToIndex({
+      index,
+      viewPosition: 0,
+      // 向上少滚顶部浮层偏移，让目标段顶部落在顶栏下方而不是被遮挡
+      viewOffset: topOffsetRef.current,
+      animated,
+    });
   }, []);
 
   const scrollToTop = useCallback(
@@ -97,15 +111,13 @@ export function useBodyScroll(): BodyScroll {
         index: paragraphIndex,
         animated,
         attempts: 0,
-        token: tokenRef.current + 1,
       };
-      tokenRef.current = pending.token;
       pendingRef.current = pending;
       // 等当前帧渲染完成再滚，确保 FlatList 已拿到段落数据
       frameRef.current = requestAnimationFrame(() => {
         frameRef.current = null;
-        // 帧回调前已有新请求：放弃这次旧滚动
-        if (pendingRef.current?.token !== pending.token) {
+        // 帧回调前已有新请求或已清理：放弃这次旧滚动
+        if (pendingRef.current !== pending) {
           return;
         }
         performScroll(paragraphIndex, animated);
@@ -135,12 +147,11 @@ export function useBodyScroll(): BodyScroll {
       clearRetryTimer();
       retryTimerRef.current = setTimeout(() => {
         retryTimerRef.current = null;
-        const current = pendingRef.current;
         // 重试窗口内目标已变化或被清理：放弃旧目标
-        if (!current || current.token !== pending.token) {
+        if (pendingRef.current !== pending) {
           return;
         }
-        performScroll(current.index, current.animated);
+        performScroll(pending.index, pending.animated);
       }, RETRY_DELAY);
     },
     [clearRetryTimer, performScroll],

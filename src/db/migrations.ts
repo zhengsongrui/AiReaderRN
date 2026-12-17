@@ -8,7 +8,7 @@
 import type { DB } from '@op-engineering/op-sqlite';
 
 /** 当前结构版本：新增表或字段时自增 */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 /** v1：书架条目与章节索引 */
 const V1_STATEMENTS: string[] = [
@@ -84,6 +84,11 @@ const V5_STATEMENTS: string[] = [
   );`,
 ];
 
+/** v6：阅读设置新增字体粗细列，旧数据默认常规 */
+const V6_STATEMENTS: string[] = [
+  `ALTER TABLE reader_settings ADD COLUMN font_weight TEXT NOT NULL DEFAULT 'normal';`,
+];
+
 /** 读取当前结构版本 */
 async function readVersion(db: DB): Promise<number> {
   const result = await db.execute('PRAGMA user_version;');
@@ -115,6 +120,10 @@ export async function migrate(db: DB): Promise<void> {
 
   if (version < 5) {
     await db.executeBatch(V5_STATEMENTS.map(sql => [sql]));
+  }
+
+  if (version < 6) {
+    await db.executeBatch(V6_STATEMENTS.map(sql => [sql]));
   }
 
   // PRAGMA 不支持参数占位符，此处拼接的是代码内的常量数字
