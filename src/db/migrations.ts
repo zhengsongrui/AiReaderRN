@@ -8,7 +8,7 @@
 import type { DB } from '@op-engineering/op-sqlite';
 
 /** 当前结构版本：新增表或字段时自增 */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 8;
 
 /** v1：书架条目与章节索引 */
 const V1_STATEMENTS: string[] = [
@@ -89,6 +89,24 @@ const V6_STATEMENTS: string[] = [
   `ALTER TABLE reader_settings ADD COLUMN font_weight TEXT NOT NULL DEFAULT 'normal';`,
 ];
 
+/** v7：听书设置（单行：当前引擎 + 各引擎参数） */
+const V7_STATEMENTS: string[] = [
+  // 与 reader_settings 同风格的单行表；后续新增引擎参数时按需加列
+  `CREATE TABLE IF NOT EXISTS listen_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    engine_id TEXT NOT NULL,
+    system_speed INTEGER NOT NULL,
+    clone_base_url TEXT NOT NULL,
+    clone_voice TEXT NOT NULL,
+    clone_speed INTEGER NOT NULL
+  );`,
+];
+
+/** v8：CloneTTS 预取句数，0 表示关闭预取 */
+const V8_STATEMENTS: string[] = [
+  'ALTER TABLE listen_settings ADD COLUMN clone_prefetch_count INTEGER NOT NULL DEFAULT 2;',
+];
+
 /** 读取当前结构版本 */
 async function readVersion(db: DB): Promise<number> {
   const result = await db.execute('PRAGMA user_version;');
@@ -124,6 +142,14 @@ export async function migrate(db: DB): Promise<void> {
 
   if (version < 6) {
     await db.executeBatch(V6_STATEMENTS.map(sql => [sql]));
+  }
+
+  if (version < 7) {
+    await db.executeBatch(V7_STATEMENTS.map(sql => [sql]));
+  }
+
+  if (version < 8) {
+    await db.executeBatch(V8_STATEMENTS.map(sql => [sql]));
   }
 
   // PRAGMA 不支持参数占位符，此处拼接的是代码内的常量数字

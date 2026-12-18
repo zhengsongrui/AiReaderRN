@@ -10,7 +10,7 @@
  *   显隐采用上 / 下位移滑出滑入的动画，而不是直接消失与出现。
  * - 正文滚动条挂在页面根容器，层级高于顶栏与翻章栏，并占满屏幕右侧全高。
  * - 听书模式：点操作栏“听书”从当前可视区第一句开始连播；点正文句子打断并从该句连播；右下角悬浮暂停按钮，暂停弹出听书设置底部栏；播放由 JS 层播放器独立驱动，翻章不影响播放。
- * - 听书视窗跟随：默认跟随播放句（仅播放段不可见时滚到段顶）并跨章跟随；暂停按钮上方的“跟字”按钮可开关跟随，开关只存在本次页面。
+ * - 听书视窗跟随：默认跟随播放句（换段时按顶部栏偏移滚到段顶，同段不重复滚动）并跨章跟随；暂停按钮上方的“跟字”按钮可开关跟随，开关只存在本次页面。
  * - 从书架进入时恢复上次“章 + 句”进度；目录与翻章仍从目标章章首开始。
  * - 目录、上一章、下一章统一走 jumpToChapter：目标章一律从章首开始。
  *
@@ -152,9 +152,6 @@ function ReaderScreen() {
   const chaptersRef = useRef(chapters);
   const indexRef = useRef(index);
   const paragraphsRef = useRef<ParagraphLayout[]>([]);
-  /** 当前可视区段落下标集合：判断播放段是否已在视窗内，避免重复滚动 */
-  const visibleParagraphsRef = useRef<Set<number>>(new Set());
-
   // 渲染阶段同步最新值，确保可视区回调总能拿到当前章与当前排版
   chaptersRef.current = chapters;
   indexRef.current = index;
@@ -316,14 +313,7 @@ function ReaderScreen() {
     resetChrome,
   });
 
-  /** 段落是否在当前可视区内：供听书跟随判断是否需要滚动 */
-  const isParagraphVisible = useCallback(
-    (paragraphIndex: number) =>
-      visibleParagraphsRef.current.has(paragraphIndex),
-    [],
-  );
-
-  /** 听书视窗跟随：跟字开关、跨章切章与同章跟滚 */
+  /** 听书视窗跟随：跟字开关、跨章切章与同章按顶部栏偏移定位 */
   const { followView, toggleFollow, isFollowingScroll, releaseFollowLock } =
     useListenViewFollow({
       listening: listen.listening,
@@ -334,14 +324,12 @@ function ReaderScreen() {
       chapterIndex: index,
       paragraphs,
       loading,
-      isParagraphVisible,
       scrollToParagraph,
       onSwitchChapter: readerNav.switchChapterForListen,
     });
 
-  // 换章后旧章节状态失效：清空可视段落集合，并复位滚动条与顶栏 / 分章栏
+  // 换章后旧章节状态失效：复位滚动条与顶栏 / 分章栏
   useEffect(() => {
-    visibleParagraphsRef.current.clear();
     resetBodyScrollbar();
     resetChrome();
   }, [chapterKey, resetBodyScrollbar, resetChrome]);
@@ -355,9 +343,6 @@ function ReaderScreen() {
    */
   const handleViewableItemsChanged = useCallback(
     ({ viewableItems }: ViewableItemsChangeInfo) => {
-      const visibleSet = visibleParagraphsRef.current;
-      visibleSet.clear();
-
       const currentChapter = chaptersRef.current[indexRef.current];
       const layout = paragraphsRef.current;
       if (!currentChapter || layout.length === 0) {
@@ -366,12 +351,8 @@ function ReaderScreen() {
 
       let paragraphIndex = Number.MAX_SAFE_INTEGER;
       for (const token of viewableItems) {
-        if (typeof token.index === 'number') {
-          // 记录可视段落集合，供听书跟随判断播放段是否可见
-          visibleSet.add(token.index);
-          if (token.index < paragraphIndex) {
-            paragraphIndex = token.index;
-          }
+        if (typeof token.index === 'number' && token.index < paragraphIndex) {
+          paragraphIndex = token.index;
         }
       }
       if (paragraphIndex === Number.MAX_SAFE_INTEGER) {
@@ -497,6 +478,7 @@ function ReaderScreen() {
         <ReaderHeader
           title={book.name}
           onBack={() => navigation.goBack()}
+          onSettings={() => navigation.navigate('Settings')}
           building={building}
           percent={percent}
           topInset={insets.top}
@@ -590,11 +572,15 @@ function ReaderScreen() {
         />
       ) : null}
 
-      {/* 听书设置底部栏：暂停后弹出；遮罩继续阅读，停止听书退出模式 */}
+      {/* 听书设置底部栏：暂停后弹出；可切换引擎与语速，遮罩继续阅读，停止听书退出模式 */}
       <ReaderListenSheet
         visible={listen.sheetVisible}
         onClose={listen.resume}
         onStop={listen.stop}
+        engineId={listen.engineId}
+        speed={listen.speed}
+        onChangeEngine={listen.changeEngine}
+        onChangeSpeed={listen.changeSpeed}
       />
     </View>
   );

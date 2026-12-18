@@ -4,6 +4,9 @@
  * - 只在这里维护听书模式与播放位置（章起点 + 句序号），不依赖 React / 页面状态。
  * - 自己从解析仓库取章节列表、读章正文排版，逐句调用统一 TTS 入口 speakText。
  * - 读完一句自动读下一句；当前章读完自动跳到下一章第 0 句；全书读完自动退出听书模式。
+ * - 当前句开始时沿全书句子顺序向后预取 x 句（CloneTTS 设置项），不依赖 UI 展示章。
+ * - 朗读当前句时把同章下一句文本交给引擎提前预加载/排队，铺平句间间隔。
+ * - 暂停时优先挂起引擎保留当前句进度，继续时接续播放；不支持的引擎回退为从头重读当前句。
  * - 解析中当前最后一个已封章读完时等待下一章封章，不提前判定全书结束。
  * - 异常统一退出听书模式，错误文案通过 subscribeListenError 交给 UI 层提示（本文件不依赖 UI）。
  * - UI 只订阅本模块状态做对齐展示，翻章不会影响播放。
@@ -17,15 +20,37 @@ import {
   subscribeBookParse,
 } from '../../common/bookParseStore';
 import {
+  clampTtsPrefetchCount,
+  getListenSettings,
+} from '../../common/listenSettings';
+import {
   clearChapterLayoutCache,
   loadChapterLayout,
 } from '../chapterLayoutCache';
 import { countSentences, getSentenceText } from '../readingAnchor';
-import { isTtsCancelled, speakText, stopTts } from '../tts/ttsClient';
+import {
+  isTtsCancelled,
+  pauseTts,
+  prefetchText,
+  prepareTts,
+  resumeTts,
+  speakText,
+  stopTts,
+} from '../tts/ttsClient';
 import type { ListenPlayerState } from './types/listenPlayer.types';
 
 /** 解析中等待下一章封章的轮询间隔（毫秒） */
 const WAIT_PARSE_INTERVAL = 120;
+
+/** 用于续播恢复后重开预取窗口的当前句上下文 */
+type ActivePrefetchContext = {
+  book: ShelfBook;
+  session: number;
+  chapterStart: number;
+  sentenceIndex: number;
+  layout: ParagraphLayout[];
+  total: number;
+};
 
 /** 未开始的固定状态：无变化时 getSnapshot 返回同一对象 */
 const IDLE_STATE: ListenPlayerState = {
@@ -48,6 +73,26 @@ let currentBook: ShelfBook | null = null;
 
 /** 会话号：开始 / 暂停 / 停止都自增，旧连播循环据此自然失效 */
 let session = 0;
+
+/** 预取轮次：每次新窗口或暂停/停止/切换会话时自增，旧异步预取任务据此退出 */
+let prefetchRound = 0;
+
+/** 是否处于可续播暂停：暂停时引擎已挂起当前句，继续时保留当前句进度 */
+let pausedResumable = false;
+
+/** 暂停令牌：暂停 / 继续 / 停止 / 点句都会自增，用于丢弃过期的暂停或恢复回调 */
+let pauseToken = 0;
+
+/** 是否正在等待引擎恢复结果：防止连续触发继续时重复启动会话 */
+let resuming = false;
+
+/** 当前句的预取上下文：续播成功后据此重开被暂停作废的预取窗口 */
+let activePrefetchContext: ActivePrefetchContext | null = null;
+
+/** 作废进行中的预取窗口任务 */
+function invalidatePrefetch(): void {
+  prefetchRound += 1;
+}
 
 /** 更新状态：只有字段变化才替换对象并通知订阅者 */
 function updateState(next: ListenPlayerState): void {
@@ -111,6 +156,13 @@ function failListen(message: string): void {
   stopListen();
 }
 
+/** 作废当前会话、预取与发声：用于暂停回退等需要停止但不退出听书态的场景 */
+function stopCurrentPlayback(): void {
+  session += 1;
+  invalidatePrefetch();
+  stopTts();
+}
+
 /**
  * 取当前章的下一章。
  *
@@ -121,6 +173,7 @@ function resolveNextChapter(
   bookId: string,
   chapterStart: number,
   mySession: number,
+  stillWanted?: () => boolean,
 ): Promise<{ chapter: ParsedChapterSpan | null; aborted: boolean }> {
   return new Promise(resolve => {
     let finished = false;
@@ -145,7 +198,8 @@ function resolveNextChapter(
       if (finished) {
         return;
       }
-      if (!isSessionActive(mySession)) {
+      // 会话失效或预取窗口已过期：结束等待
+      if (!isSessionActive(mySession) || (stillWanted && !stillWanted())) {
         finish(null, true);
         return;
       }
@@ -181,6 +235,122 @@ function resolveNextChapter(
     }
     check();
   });
+}
+
+/**
+ * 从当前句之后的下一句开始，按全书句子顺序连续收集 count 句并提交预取。
+ *
+ * - 只读数据：同章不够自动跨到下一章，空章跳过；解析中等待封章，解析结束且无后续才停止。
+ * - 每次 await 后检查会话与预取轮次，暂停/停止/点句/跳章后旧任务自然退出。
+ * - 预取只提交下载，不发声，不阻塞当前句朗读；系统语音或 x=0 时由调用方跳过。
+ */
+async function prefetchWindow(
+  book: ShelfBook,
+  mySession: number,
+  startChapterStart: number,
+  startSentenceIndex: number,
+  startLayout: ParagraphLayout[],
+  startTotal: number,
+  count: number,
+  active: () => boolean,
+): Promise<void> {
+  let chapterStart = startChapterStart;
+  let layout = startLayout;
+  let total = startTotal;
+  let nextIndex = startSentenceIndex + 1;
+  let remaining = count;
+
+  while (remaining > 0 && active()) {
+    // 当前章内还有句子：直接取文本提交预取
+    while (nextIndex < total && remaining > 0) {
+      const text = getSentenceText(layout, nextIndex);
+      if (text) {
+        prefetchText(text);
+        remaining -= 1;
+      }
+      nextIndex += 1;
+    }
+    if (remaining <= 0 || !active()) {
+      return;
+    }
+
+    // 当前章已取完：统一走 resolveNextChapter（已有下一章立即返回；
+    // 解析中等待封章；解析结束仍无后续章返回 null）
+    const next = await resolveNextChapter(
+      book.id,
+      chapterStart,
+      mySession,
+      active,
+    );
+    if (next.aborted || !next.chapter || !active()) {
+      return;
+    }
+    const nextChapter = next.chapter;
+
+    // 加载下一章排版；失败静默，真正播放到该章时再按正常流程报错
+    try {
+      layout = await loadChapterLayout(book, nextChapter);
+    } catch {
+      return;
+    }
+    if (!active()) {
+      return;
+    }
+    chapterStart = nextChapter.start;
+    total = countSentences(layout);
+    nextIndex = 0;
+  }
+}
+
+/**
+ * 为当前播放位置提交一轮预取窗口：从下一句起向后连续取 x 句。
+ * 系统语音或预取句数为 0 时直接跳过，不读取额外章节正文。
+ */
+function startPrefetchAhead(
+  book: ShelfBook,
+  mySession: number,
+  chapterStart: number,
+  sentenceIndex: number,
+  layout: ParagraphLayout[],
+  total: number,
+): void {
+  const settings = getListenSettings();
+  if (settings.engineId !== 'clonetts') {
+    return;
+  }
+  const count = clampTtsPrefetchCount(settings.clonePrefetchCount);
+  if (count <= 0) {
+    return;
+  }
+  const myRound = (prefetchRound += 1);
+  const active = () =>
+    myRound === prefetchRound && isSessionActive(mySession);
+  prefetchWindow(
+    book,
+    mySession,
+    chapterStart,
+    sentenceIndex,
+    layout,
+    total,
+    count,
+    active,
+  ).catch(() => {});
+}
+
+/** 续播成功：按当前句重开预取窗口（暂停时旧窗口已作废） */
+function restartPrefetchForCurrentSentence(): void {
+  const context = activePrefetchContext;
+  if (!context || context.session !== session) {
+    return;
+  }
+  startPrefetchAhead(
+    context.book,
+    context.session,
+    context.chapterStart,
+    context.sentenceIndex,
+    context.layout,
+    context.total,
+  );
 }
 
 /**
@@ -265,11 +435,33 @@ async function playSequence(
       sentenceIndex = 0;
     }
 
-    // 先更新位置（UI 立即高亮），再朗读
+    // 先更新位置（UI 立即高亮），再提交预取窗口并朗读
     setPlayingPosition(chapterStart, sentenceIndex);
+    // 记录当前句上下文：可续播恢复成功后据此重开预取窗口
+    activePrefetchContext = {
+      book,
+      session: mySession,
+      chapterStart,
+      sentenceIndex,
+      layout,
+      total,
+    };
+    startPrefetchAhead(
+      book,
+      mySession,
+      chapterStart,
+      sentenceIndex,
+      layout,
+      total,
+    );
+    // 同章下一句文本：供引擎提前预加载/排队，减少句间间隔
+    const nextText =
+      sentenceIndex + 1 < total
+        ? getSentenceText(layout, sentenceIndex + 1)
+        : undefined;
     try {
       // layoutChapter 产生的句子均为非空串，直接取句朗读
-      await speakText(getSentenceText(layout, sentenceIndex));
+      await speakText(getSentenceText(layout, sentenceIndex), nextText);
     } catch (error) {
       // 被新请求顶替 / 暂停 / 停止：静默结束
       if (isTtsCancelled(error)) {
@@ -314,9 +506,16 @@ function beginSequence(
   currentBook = book;
   session += 1;
   const mySession = session;
+  pausedResumable = false;
+  resuming = false;
+  pauseToken += 1;
+  activePrefetchContext = null;
+  invalidatePrefetch();
 
-  // 立即停掉上一句发声；旧 speak 请求以 cancelled 结算，被旧循环静默丢弃
+  // 立即停掉上一句发声（含暂停中的旧播放器）；旧 speak 请求以 cancelled 结算，被旧循环静默丢弃
   stopTts();
+  // 预热当前引擎（如系统 TTS 初始化），与章节排版加载并行，减少首次发声延迟
+  prepareTts();
 
   // 先更新位置让 UI 立即高亮，再进循环朗读
   setPlayingPosition(chapterStart, sentenceIndex);
@@ -356,19 +555,52 @@ export function playFrom(chapterStart: number, sentenceIndex: number): void {
   beginSequence(currentBook, chapterStart, sentenceIndex);
 }
 
-/** 暂停：作废当前会话并停止发声，保留播放位置与听书模式 */
+/** 暂停：优先挂起当前句保留进度；引擎不支持时停止发声，保留位置与听书模式 */
 export function pauseListen(): void {
-  if (!state.listening) {
+  if (!state.listening || state.paused) {
     return;
   }
-  session += 1;
-  stopTts();
+  const mySession = session;
+  const myPauseToken = (pauseToken += 1);
+  pausedResumable = false;
+  // 立即进入暂停态，底部栏同步显示
   updateState({ ...state, paused: true });
+  invalidatePrefetch();
+
+  // 尝试让引擎暂停当前句；成功则保留会话与挂起的 speak，继续时从原位置接续
+  pauseTts()
+    .then(paused => {
+      // 暂停期间已被继续 / 停止 / 点句：丢弃本次结果
+      if (
+        myPauseToken !== pauseToken ||
+        mySession !== session ||
+        !state.listening ||
+        !state.paused
+      ) {
+        return;
+      }
+      if (paused) {
+        pausedResumable = true;
+        return;
+      }
+      // 引擎不支持暂停或暂停失败：按停止处理，继续时从头重读当前句
+      stopCurrentPlayback();
+    })
+    .catch(() => {
+      if (
+        myPauseToken === pauseToken &&
+        mySession === session &&
+        state.listening &&
+        state.paused
+      ) {
+        stopCurrentPlayback();
+      }
+    });
 }
 
-/** 继续：从保留的位置重读当前句并继续连播 */
+/** 继续：引擎支持续播且配置未变时接续当前句，否则从保留位置重读当前句并继续连播 */
 export function resumeListen(): void {
-  if (!state.listening) {
+  if (!state.listening || !state.paused) {
     return;
   }
   const book = currentBook;
@@ -378,20 +610,56 @@ export function resumeListen(): void {
     stopListen();
     return;
   }
-  beginSequence(book, position.chapterStart, position.sentenceIndex);
+
+  if (resuming) {
+    return;
+  }
+  const myPauseToken = (pauseToken += 1);
+  const wasResumable = pausedResumable;
+  pausedResumable = false;
+
+  if (!wasResumable) {
+    // 无继续播放能力：保持从头重读当前句
+    beginSequence(book, position.chapterStart, position.sentenceIndex);
+    return;
+  }
+
+  // 恢复期间仍保持暂停态：失败时旧循环不会误判为外部取消而退出听书模式
+  resuming = true;
+  resumeTts()
+    .then(resumed => {
+      resuming = false;
+      // 恢复期间已被停止 / 点句 / 再次操作：丢弃本次结果
+      if (myPauseToken !== pauseToken || !state.listening || !state.paused) {
+        return;
+      }
+      if (resumed) {
+        updateState({ ...state, paused: false });
+        restartPrefetchForCurrentSentence();
+        return;
+      }
+      // 配置变化 / 引擎切换 / 恢复失败：从头重读当前句
+      beginSequence(book, position.chapterStart, position.sentenceIndex);
+    })
+    .catch(() => {
+      resuming = false;
+      if (myPauseToken === pauseToken && state.listening && state.paused) {
+        beginSequence(book, position.chapterStart, position.sentenceIndex);
+      }
+    });
 }
 
 /** 停止听书：停止发声并退出听书模式（清位置、清高亮） */
 export function stopListen(): void {
   session += 1;
+  pauseToken += 1;
+  pausedResumable = false;
+  resuming = false;
+  activePrefetchContext = null;
+  invalidatePrefetch();
   stopTts();
   currentBook = null;
   clearChapterLayoutCache();
   updateState(IDLE_STATE);
 }
 
-/*
- * 后续接入点（本轮不实现）：
- * 1. 设置项（语速 / 音色）：在 speakText 前把设置传给引擎适配层；
- * 2. 连播进度写入阅读进度：在位置更新处调用 saveAnchor。
- */

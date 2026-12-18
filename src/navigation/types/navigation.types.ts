@@ -8,8 +8,9 @@
 
 import type { ShelfBook } from '../../types/book.types';
 
-/** 根栈路由：书架（无参数）与阅读页（带一本书） */
+/** 根栈路由：书架（无参数）、阅读页（带一本书）与设置页（无参数） */
 export type RootStackParamList = {
   Shelf: undefined;
   Reader: { book: ShelfBook };
+  Settings: undefined;
 };

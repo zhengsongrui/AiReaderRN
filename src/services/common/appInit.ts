@@ -8,6 +8,10 @@
 import { getDb } from '../../db';
 import { ensureReaderSettings } from '../../db/readerSettingsRepo';
 import { DEFAULT_READER_SETTINGS } from '../reader/readerStyle';
+import {
+  ensureListenSettingsDefaults,
+  loadListenSettings,
+} from './listenSettings';
 
 /** 进行中的初始化任务：重复调用直接复用 */
 let initTask: Promise<void> | null = null;
@@ -18,6 +22,9 @@ export function initApp(): Promise<void> {
     initTask = (async () => {
       await getDb();
       await ensureReaderSettings(DEFAULT_READER_SETTINGS);
+      // 听书设置默认值与预加载：设置页打开前内存已有最新配置
+      await ensureListenSettingsDefaults();
+      await loadListenSettings().catch(() => {});
     })().catch(error => {
       // 失败不缓存：下次启动或重试仍可重新执行初始化
       initTask = null;

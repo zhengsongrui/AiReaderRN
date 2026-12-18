@@ -24,7 +24,7 @@ import { styles } from './styles';
 function ShelfScreen() {
   // 安全区插值：头部顶部避让状态栏 / 刘海；底部按钮避让底部手势区
   const insets = useSafeAreaInsets();
-  // 路由导航对象：只用来跳转阅读页
+  // 路由导航对象：跳转阅读页与设置页
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -62,9 +62,17 @@ function ShelfScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* 头部标题栏：paddingTop 避让状态栏 / 刘海 */}
+      {/* 头部标题栏：左侧标题 + 右侧设置入口；paddingTop 避让状态栏 / 刘海 */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Text style={styles.title}>书架</Text>
+        <Pressable
+          hitSlop={8}
+          onPress={() => navigation.navigate('Settings')}
+          accessibilityRole="button"
+          accessibilityLabel="设置"
+        >
+          <Text style={styles.settingsIcon}>⚙</Text>
+        </Pressable>
       </View>
 
       {/* 书籍列表区：虚拟化容器占满可用高度，条目不足时撑满以便空态内容居中 */}

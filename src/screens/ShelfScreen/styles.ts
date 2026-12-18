@@ -20,8 +20,11 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F2F3F5',
   },
-  // 头部标题栏：左右留白，标题左对齐
+  // 头部标题栏：左右留白，标题左对齐，设置入口靠右
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 8,
   },
@@ -30,6 +33,12 @@ export const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '600',
     color: '#1F2329',
+  },
+  // 设置入口：用字形代替图片资源，避免新增图标依赖
+  settingsIcon: {
+    fontSize: 20,
+    lineHeight: 24,
+    color: '#4E5969',
   },
   // 列表容器：占满标题栏与导入栏之间区域
   list: {

@@ -7,6 +7,10 @@
  */
 
 import { getBookParseState, subscribeBookParse } from '../src/services/common/bookParseStore';
+import {
+  DEFAULT_LISTEN_SETTINGS,
+  getListenSettings,
+} from '../src/services/common/listenSettings';
 import { clearChapterLayoutCache } from '../src/services/reader/chapterLayoutCache';
 import { readChapterText } from '../src/services/reader/chapterReader';
 import {
@@ -20,6 +24,10 @@ import {
 } from '../src/services/reader/listen/listenPlayer';
 import {
   isTtsCancelled,
+  pauseTts,
+  prefetchText,
+  prepareTts,
+  resumeTts,
   speakText,
   stopTts,
 } from '../src/services/reader/tts/ttsClient';
@@ -38,18 +46,35 @@ jest.mock('../src/services/reader/chapterReader', () => ({
   readChapterText: jest.fn(),
 }));
 
+jest.mock('../src/services/common/listenSettings', () => {
+  const actual = jest.requireActual('../src/services/common/listenSettings');
+  return {
+    ...actual,
+    getListenSettings: jest.fn(() => actual.DEFAULT_LISTEN_SETTINGS),
+  };
+});
+
 jest.mock('../src/services/reader/tts/ttsClient', () => ({
   speakText: jest.fn(),
   stopTts: jest.fn(),
   isTtsCancelled: jest.fn(),
+  prefetchText: jest.fn(),
+  prepareTts: jest.fn(async () => {}),
+  pauseTts: jest.fn(async () => false),
+  resumeTts: jest.fn(async () => false),
 }));
 
 const mockedGetBookParseState = getBookParseState as jest.Mock;
 const mockedSubscribeBookParse = subscribeBookParse as jest.Mock;
+const mockedGetListenSettings = getListenSettings as jest.Mock;
 const mockedReadChapterText = readChapterText as jest.Mock;
 const mockedSpeakText = speakText as jest.Mock;
 const mockedStopTts = stopTts as jest.Mock;
 const mockedIsTtsCancelled = isTtsCancelled as jest.Mock;
+const mockedPrefetchText = prefetchText as jest.Mock;
+const mockedPrepareTts = prepareTts as jest.Mock;
+const mockedPauseTts = pauseTts as jest.Mock;
+const mockedResumeTts = resumeTts as jest.Mock;
 
 /** 测试书籍 */
 const BOOK: ShelfBook = {
@@ -76,6 +101,16 @@ const CHAPTER_2: ParsedChapterSpan = {
   end: 110,
   cacheStart: 12,
   cacheEnd: 24,
+};
+
+/** 第三章：起点 200 */
+const CHAPTER_3: ParsedChapterSpan = {
+  title: '第三章',
+  start: 200,
+  contentStart: 204,
+  end: 210,
+  cacheStart: 24,
+  cacheEnd: 36,
 };
 
 /** 解析状态表：按书 id 保存当前挂载的解析状态 */
@@ -119,6 +154,11 @@ beforeEach(() => {
   jest.clearAllMocks();
   parseStates = new Map();
   parseListeners = new Map();
+  mockedGetListenSettings.mockReturnValue(DEFAULT_LISTEN_SETTINGS);
+  mockedPrefetchText.mockReset();
+  mockedPrepareTts.mockReset().mockResolvedValue(undefined);
+  mockedPauseTts.mockReset().mockResolvedValue(false);
+  mockedResumeTts.mockReset().mockResolvedValue(false);
 
   mockedGetBookParseState.mockImplementation(
     (bookId: string) =>
@@ -208,7 +248,7 @@ test('暂停保留位置，继续后从保留句重新开始连播', async () =>
   startListen(BOOK, CHAPTER_1.start, 0);
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(1);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
 
   mockedStopTts.mockClear();
   pauseListen();
@@ -217,6 +257,8 @@ test('暂停保留位置，继续后从保留句重新开始连播', async () =>
     paused: true,
     position: { chapterStart: CHAPTER_1.start, sentenceIndex: 0 },
   });
+  // 引擎不支持暂停：异步回退为停止当前句
+  await flush();
   expect(mockedStopTts).toHaveBeenCalled();
 
   // 旧请求以 cancelled 结算，循环静默退出，状态保持暂停
@@ -229,7 +271,7 @@ test('暂停保留位置，继续后从保留句重新开始连播', async () =>
   expect(getListenPlayerState().paused).toBe(false);
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(2);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
 
   // 结束时结算挂起的请求，避免遗留 Promise
   speakQueue[1].reject({ code: 'cancelled' });
@@ -253,7 +295,7 @@ test('听书模式下点句打断并从该句重新连播', async () => {
 
   startListen(BOOK, CHAPTER_1.start, 0);
   await flush();
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
 
   playFrom(CHAPTER_1.start, 1);
   expect(getListenPlayerState().position).toEqual({
@@ -263,7 +305,7 @@ test('听书模式下点句打断并从该句重新连播', async () => {
   speakQueue[0].reject({ code: 'cancelled' });
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(2);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第二句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('第二句。', undefined);
 
   speakQueue[1].reject({ code: 'cancelled' });
   await flush();
@@ -350,4 +392,281 @@ test('读章失败与朗读失败都退出听书态并通知 UI 错误文案', a
   expect(errors).toEqual(['章节正文读取失败', '系统朗读不可用']);
 
   unsubscribe();
+});
+
+test('CloneTTS 播放时按窗口连续预取同章与下一章句子，窗口随播放滑动', async () => {
+  mockedGetListenSettings.mockReturnValue({
+    ...DEFAULT_LISTEN_SETTINGS,
+    engineId: 'clonetts',
+    clonePrefetchCount: 2,
+  });
+  setParseState(BOOK.id, {
+    status: 'ready',
+    progress: 1,
+    chapters: [CHAPTER_1, CHAPTER_2],
+  });
+  mockedReadChapterText.mockImplementation(
+    async (_book: ShelfBook, chapter: ParsedChapterSpan) =>
+      chapter.start === CHAPTER_1.start ? '甲。' : '乙。丙。',
+  );
+  const speakQueue: Deferred<void>[] = [];
+  mockedSpeakText.mockImplementation(() => {
+    const deferred = createDeferred<void>();
+    speakQueue.push(deferred);
+    return deferred.promise;
+  });
+
+  startListen(BOOK, CHAPTER_1.start, 0);
+  await flush();
+  // 当前句是第一章唯一句：窗口跨章取下一章前 2 句
+  expect(mockedPrefetchText.mock.calls.map(call => call[0])).toEqual([
+    '乙。',
+    '丙。',
+  ]);
+  expect(mockedPrepareTts).toHaveBeenCalled();
+
+  // 读完第一句进入下一章第 0 句：窗口滑动为下一章第 1 句
+  speakQueue[0].resolve(undefined);
+  await flush();
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('乙。', '丙。');
+  expect(mockedPrefetchText).toHaveBeenLastCalledWith('丙。');
+
+  // 读完书末句子后自动退出，且不再越界预取
+  speakQueue[1].resolve(undefined);
+  await flush();
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('丙。', undefined);
+  speakQueue[2].resolve(undefined);
+  await flush();
+  expect(getListenPlayerState().listening).toBe(false);
+});
+
+test('预取窗口遇到空章会跳过并继续向后取句子', async () => {
+  mockedGetListenSettings.mockReturnValue({
+    ...DEFAULT_LISTEN_SETTINGS,
+    engineId: 'clonetts',
+    clonePrefetchCount: 1,
+  });
+  setParseState(BOOK.id, {
+    status: 'ready',
+    progress: 1,
+    chapters: [CHAPTER_1, CHAPTER_2, CHAPTER_3],
+  });
+  mockedReadChapterText.mockImplementation(
+    async (_book: ShelfBook, chapter: ParsedChapterSpan) => {
+      if (chapter.start === CHAPTER_1.start) {
+        return '甲。';
+      }
+      if (chapter.start === CHAPTER_2.start) {
+        return '';
+      }
+      return '丙。';
+    },
+  );
+  const speakQueue: Deferred<void>[] = [];
+  mockedSpeakText.mockImplementation(() => {
+    const deferred = createDeferred<void>();
+    speakQueue.push(deferred);
+    return deferred.promise;
+  });
+
+  startListen(BOOK, CHAPTER_1.start, 0);
+  await flush();
+  expect(mockedPrefetchText.mock.calls.map(call => call[0])).toEqual(['丙。']);
+
+  stopListen();
+  speakQueue[0].reject({ code: 'cancelled' });
+  await flush();
+});
+
+test('预取窗口在下一章未封章时等待，封章后继续预取', async () => {
+  mockedGetListenSettings.mockReturnValue({
+    ...DEFAULT_LISTEN_SETTINGS,
+    engineId: 'clonetts',
+    clonePrefetchCount: 1,
+  });
+  setParseState(BOOK.id, {
+    status: 'parsing',
+    progress: 0.5,
+    chapters: [CHAPTER_1],
+  });
+  mockedReadChapterText.mockImplementation(
+    async (_book: ShelfBook, chapter: ParsedChapterSpan) =>
+      chapter.start === CHAPTER_1.start ? '甲。' : '乙。',
+  );
+  const speakQueue: Deferred<void>[] = [];
+  mockedSpeakText.mockImplementation(() => {
+    const deferred = createDeferred<void>();
+    speakQueue.push(deferred);
+    return deferred.promise;
+  });
+
+  startListen(BOOK, CHAPTER_1.start, 0);
+  await flush();
+  expect(mockedPrefetchText).not.toHaveBeenCalled();
+
+  // 下一章封章后预取窗口继续取下一章第一句
+  setParseState(BOOK.id, {
+    status: 'ready',
+    progress: 1,
+    chapters: [CHAPTER_1, CHAPTER_2],
+  });
+  await flush();
+  expect(mockedPrefetchText.mock.calls.map(call => call[0])).toEqual(['乙。']);
+
+  stopListen();
+  speakQueue[0].reject({ code: 'cancelled' });
+  await flush();
+});
+
+test('暂停后旧预取等待任务放弃，封章也不再预取', async () => {
+  mockedGetListenSettings.mockReturnValue({
+    ...DEFAULT_LISTEN_SETTINGS,
+    engineId: 'clonetts',
+    clonePrefetchCount: 1,
+  });
+  setParseState(BOOK.id, {
+    status: 'parsing',
+    progress: 0.5,
+    chapters: [CHAPTER_1],
+  });
+  mockedReadChapterText.mockImplementation(
+    async (_book: ShelfBook, chapter: ParsedChapterSpan) =>
+      chapter.start === CHAPTER_1.start ? '甲。' : '乙。',
+  );
+  const speakQueue: Deferred<void>[] = [];
+  mockedSpeakText.mockImplementation(() => {
+    const deferred = createDeferred<void>();
+    speakQueue.push(deferred);
+    return deferred.promise;
+  });
+
+  startListen(BOOK, CHAPTER_1.start, 0);
+  await flush();
+  expect(mockedPrefetchText).not.toHaveBeenCalled();
+
+  pauseListen();
+  setParseState(BOOK.id, {
+    status: 'ready',
+    progress: 1,
+    chapters: [CHAPTER_1, CHAPTER_2],
+  });
+  await flush();
+  expect(mockedPrefetchText).not.toHaveBeenCalled();
+
+  speakQueue[0].reject({ code: 'cancelled' });
+  await flush();
+});
+
+test('支持暂停的引擎继续时接续当前句，不重新朗读当前句', async () => {
+  setParseState(BOOK.id, {
+    status: 'ready',
+    progress: 1,
+    chapters: [CHAPTER_1],
+  });
+  mockedReadChapterText.mockResolvedValue('第一句。第二句。');
+
+  const speakQueue: Deferred<void>[] = [];
+  mockedSpeakText.mockImplementation(() => {
+    const deferred = createDeferred<void>();
+    speakQueue.push(deferred);
+    return deferred.promise;
+  });
+
+  startListen(BOOK, CHAPTER_1.start, 0);
+  await flush();
+  expect(mockedSpeakText).toHaveBeenCalledTimes(1);
+
+  mockedStopTts.mockClear();
+  mockedPauseTts.mockResolvedValueOnce(true);
+  pauseListen();
+  await flush();
+  expect(getListenPlayerState().paused).toBe(true);
+  // 引擎暂停成功：不停止发声，保留挂起的当前句
+  expect(mockedStopTts).not.toHaveBeenCalled();
+
+  mockedResumeTts.mockResolvedValueOnce(true);
+  resumeListen();
+  await flush();
+  expect(getListenPlayerState().paused).toBe(false);
+  expect(mockedResumeTts).toHaveBeenCalledTimes(1);
+  // 不重读当前句：仍只有最初那次 speakText
+  expect(mockedSpeakText).toHaveBeenCalledTimes(1);
+
+  // 当前句播完后继续下一句
+  speakQueue[0].resolve(undefined);
+  await flush();
+  expect(mockedSpeakText).toHaveBeenCalledTimes(2);
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('第二句。', undefined);
+
+  speakQueue[1].reject({ code: 'cancelled' });
+  await flush();
+});
+
+test('可续播暂停后若恢复失败则从头重读当前句', async () => {
+  setParseState(BOOK.id, {
+    status: 'ready',
+    progress: 1,
+    chapters: [CHAPTER_1],
+  });
+  mockedReadChapterText.mockResolvedValue('第一句。第二句。');
+
+  const speakQueue: Deferred<void>[] = [];
+  mockedSpeakText.mockImplementation(() => {
+    const deferred = createDeferred<void>();
+    speakQueue.push(deferred);
+    return deferred.promise;
+  });
+
+  startListen(BOOK, CHAPTER_1.start, 0);
+  await flush();
+
+  mockedPauseTts.mockResolvedValueOnce(true);
+  pauseListen();
+  await flush();
+
+  mockedResumeTts.mockResolvedValueOnce(false);
+  resumeListen();
+  // 恢复失败：从保留的位置重新朗读当前句
+  speakQueue[0].reject({ code: 'cancelled' });
+  await flush();
+  expect(mockedSpeakText).toHaveBeenCalledTimes(2);
+  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
+  expect(getListenPlayerState()).toEqual({
+    listening: true,
+    paused: false,
+    position: { chapterStart: CHAPTER_1.start, sentenceIndex: 0 },
+  });
+
+  speakQueue[1].reject({ code: 'cancelled' });
+  await flush();
+});
+
+test('全书读完后预取窗口不越界，最多只预取实际存在的后续句', async () => {
+  mockedGetListenSettings.mockReturnValue({
+    ...DEFAULT_LISTEN_SETTINGS,
+    engineId: 'clonetts',
+    clonePrefetchCount: 5,
+  });
+  setParseState(BOOK.id, {
+    status: 'ready',
+    progress: 1,
+    chapters: [CHAPTER_1],
+  });
+  mockedReadChapterText.mockResolvedValue('第一句。第二句。');
+  const speakQueue: Deferred<void>[] = [];
+  mockedSpeakText.mockImplementation(() => {
+    const deferred = createDeferred<void>();
+    speakQueue.push(deferred);
+    return deferred.promise;
+  });
+
+  startListen(BOOK, CHAPTER_1.start, 0);
+  await flush();
+  expect(mockedPrefetchText.mock.calls.map(call => call[0])).toEqual([
+    '第二句。',
+  ]);
+
+  stopListen();
+  speakQueue[0].reject({ code: 'cancelled' });
+  await flush();
 });

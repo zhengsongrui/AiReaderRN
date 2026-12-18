@@ -7,7 +7,7 @@
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
-  // 顶栏容器：返回 / 书名 / 右侧占位三栏横排
+  // 顶栏容器：返回 / 书名 / 设置入口三栏横排
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -30,9 +30,16 @@ export const styles = StyleSheet.create({
     color: '#1D2129',
     textAlign: 'center',
   },
-  // 右侧对称占位：与左侧返回等宽，保持书名居中
-  headerSpacer: {
+  // 右侧设置按钮：与左侧返回等宽，保持书名居中
+  settingsButton: {
     width: 44,
+    alignItems: 'flex-end',
+  },
+  // 设置图标：用字形代替图片资源
+  settings: {
+    fontSize: 18,
+    lineHeight: 22,
+    color: '#4E5969',
   },
   // 进度轨道
   progressTrack: {

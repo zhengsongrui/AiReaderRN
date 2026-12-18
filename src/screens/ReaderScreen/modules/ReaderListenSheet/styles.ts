@@ -37,9 +37,52 @@ export const styles = StyleSheet.create({
     color: '#1D2129',
     paddingVertical: 8,
   },
+  // 引擎行：标题 + 选项，与阅读设置弹窗的设置行同版式
+  engineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E5E6EB',
+  },
+  // 行标题：固定宽度让右侧选项对齐
+  engineLabel: {
+    width: 72,
+    fontSize: 14,
+    color: '#1D2129',
+  },
+  // 引擎选项组：靠右横排，空间不足时换行
+  engineOptions: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  // 引擎选项：小号描边按钮，选中态蓝边浅蓝底
+  engineOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D9D9D9',
+    backgroundColor: '#FFFFFF',
+  },
+  engineOptionSelected: {
+    borderColor: '#1668DC',
+    backgroundColor: '#E8F3FF',
+  },
+  engineOptionText: {
+    fontSize: 13,
+    color: '#4E5969',
+  },
+  engineOptionTextSelected: {
+    color: '#1668DC',
+    fontWeight: '600',
+  },
   // 停止按钮：整行浅灰底，红色文字表达停止
   stopButton: {
-    marginTop: 4,
+    marginTop: 12,
     height: 48,
     borderRadius: 8,
     backgroundColor: '#F2F3F5',

@@ -1,13 +1,17 @@
 /**
  * 听书引擎工厂（唯一扩展点）
  *
- * - 目前只有系统语音一个实现，直接返回对应适配实例。
- * - 新增引擎时在这里按需要返回对应适配实例，ttsClient 与业务层无需改动。
+ * - 按听书设置中的 engineId 返回对应引擎适配实例。
+ * - 新增引擎时在这里增加分支，ttsClient 与业务层无需改动。
  */
+import type { TtsEngineId } from '../../../../types/tts.types';
 import type { TtsEngine } from '../types/ttsEngine.types';
+import { createCloneTtsEngine } from './cloneTtsEngine';
 import { createSystemTtsEngine } from './systemTtsEngine';
 
-/** 创建当前听书引擎实例：当前固定为系统语音（离线） */
-export function createTtsEngine(): TtsEngine {
-  return createSystemTtsEngine();
+/** 创建指定听书引擎实例；默认系统语音 */
+export function createTtsEngine(engineId: TtsEngineId = 'system'): TtsEngine {
+  return engineId === 'clonetts'
+    ? createCloneTtsEngine()
+    : createSystemTtsEngine();
 }

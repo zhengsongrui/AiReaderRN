@@ -3,7 +3,8 @@
  *
  * - 跟字开关默认开启，只存在本次页面内存（不落库）。
  * - 跨章：播放器进入其他章时切换当前显示章，由页面回调重置定位与进度状态。
- * - 同章：仅当播放句所在段落不在可视区时才滚到该段顶部；跟随滚动期间加锁，视窗回调不写进度。
+ * - 同章：播放段变化时按顶部栏偏移把该段滚到段顶（与书签定位同源），
+ *   同一段内仅移动高亮、不重复滚动；跟随滚动期间加锁，视窗回调不写进度。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,7 +28,6 @@ export function useListenViewFollow({
   chapterIndex,
   paragraphs,
   loading,
-  isParagraphVisible,
   scrollToParagraph,
   onSwitchChapter,
 }: ListenViewFollowInput): ListenViewFollow {
@@ -40,6 +40,11 @@ export function useListenViewFollow({
   /** 最新播放句：跨章 effect 只在换章时触发，避免每句都重新查找章节 */
   const playingSentenceRef = useRef(playingSentence);
   playingSentenceRef.current = playingSentence;
+  /** 上次已完成定位的「播放章 + 段落下标」：同段不重复滚动 */
+  const lastPositionedRef = useRef<{
+    chapterStart: number;
+    paragraphIndex: number;
+  } | null>(null);
 
   /** 切换跟字开关 */
   const toggleFollow = useCallback(() => {
@@ -98,17 +103,22 @@ export function useListenViewFollow({
   ]);
 
   /**
-   * 同章跟随：播放句切换时，仅当所在段落不在可视区才滚到该段顶部。
+   * 段落跟随定位：播放段变化时统一按顶部栏偏移滚到段顶。
    *
-   * - 段落已可见时不滚动，长段落内逐句播放保持稳定；
-   * - 跟随滚动期间加锁，视窗回调不写阅读进度；
-   * - 目标段未渲染由 useBodyScroll 的失败兜底估算偏移并重试。
+   * - 与书签定位共用 scrollToParagraph 的 viewOffset，保证目标段落在顶栏下方；
+   * - 同一段内逐句播放不重复滚动；定位失败不记录，等列表/段落就绪后重试；
+   * - 跟随滚动期间加锁，视窗回调不写阅读进度。
    */
   useEffect(() => {
     if (!listening || !followView) {
       return;
     }
-    if (speakingSentence === null || loading || paragraphs.length === 0) {
+    if (
+      speakingSentence === null ||
+      playingChapterStart === null ||
+      loading ||
+      paragraphs.length === 0
+    ) {
       return;
     }
 
@@ -116,31 +126,44 @@ export function useListenViewFollow({
       paragraphs,
       speakingSentence,
     );
-    if (paragraphIndex < 0 || isParagraphVisible(paragraphIndex)) {
+    if (paragraphIndex < 0) {
+      return;
+    }
+    const last = lastPositionedRef.current;
+    if (
+      last &&
+      last.chapterStart === playingChapterStart &&
+      last.paragraphIndex === paragraphIndex
+    ) {
       return;
     }
     if (!scrollToParagraph(paragraphIndex, true)) {
       return;
     }
 
+    lastPositionedRef.current = {
+      chapterStart: playingChapterStart,
+      paragraphIndex,
+    };
     // 标记跟随滚动进行中（阻止写进度），FOLLOW_LOCK_DELAY 后自动解锁
     lockFollowScroll();
   }, [
     followView,
-    isParagraphVisible,
     listening,
     loading,
     lockFollowScroll,
     paragraphs,
+    playingChapterStart,
     scrollToParagraph,
     speakingSentence,
   ]);
 
-  // 离开听书或关闭跟随时清掉跟随滚动锁与定时器
+  // 离开听书或关闭跟随时清掉跟随锁、定时器与定位记录
   useEffect(() => {
     if (listening && followView) {
       return;
     }
+    lastPositionedRef.current = null;
     releaseFollowLock();
   }, [followView, listening, releaseFollowLock]);
 

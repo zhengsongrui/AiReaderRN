@@ -17,6 +17,8 @@ export type ReaderHeaderProps = {
   title: string;
   /** 点击返回 */
   onBack: () => void;
+  /** 点击设置：跳转系统设置页 */
+  onSettings: () => void;
   /** 目录是否仍在建立 */
   building: boolean;
   /** 建立进度（0-100），仅 building 时有意义 */

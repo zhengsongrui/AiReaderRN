@@ -15,10 +15,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { RootStackParamList } from './src/navigation/types/navigation.types';
 import ReaderScreen from './src/screens/ReaderScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
 import ShelfScreen from './src/screens/ShelfScreen';
 import { initApp } from './src/services/common/appInit';
 
-/** 根栈：当前只有书架与阅读两页 */
+/** 根栈：书架、阅读与设置三页 */
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 /** 根背景色：页面未铺满时的兜底色 */
@@ -45,6 +46,7 @@ function App() {
         >
           <Stack.Screen name="Shelf" component={ShelfScreen} />
           <Stack.Screen name="Reader" component={ReaderScreen} />
+          <Stack.Screen name="Settings" component={SettingsScreen} />
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

@@ -8,12 +8,14 @@
  * 归属：只在阅读页使用，放在阅读目录下。
  */
 import { NativeModules } from 'react-native';
+
+import { clampTtsSpeed, getListenSettings } from '../../../common/listenSettings';
 import type { TtsEngine } from '../types/ttsEngine.types';
 
 /** 原生模块调用签名，与 TtsModule.kt 的 @ReactMethod 一一对应 */
 type TtsNativeModule = {
   init(): Promise<void>;
-  speak(text: string): Promise<void>;
+  speak(text: string, rate: number, nextText: string | null): Promise<void>;
   stop(): Promise<void>;
 };
 
@@ -55,9 +57,11 @@ export function createSystemTtsEngine(): TtsEngine {
       await preparing;
     },
 
-    // 朗读：初始化由 prepare 保证，这里只做原生调用
-    async speak(text: string) {
-      await requireModule().speak(text);
+    // 朗读：初始化由 prepare 保证；语速按当前设置换算（10 = 1.0x）；
+    // nextText 交给原生用 QUEUE_ADD 预排，实现句间连续播放
+    async speak(text: string, nextText?: string) {
+      const rate = clampTtsSpeed(getListenSettings().systemSpeed) / 10;
+      await requireModule().speak(text, rate, nextText ?? null);
     },
 
     // 停止：尽力而为，不抛错

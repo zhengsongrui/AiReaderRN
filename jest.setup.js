@@ -14,30 +14,39 @@ jest.mock('@react-native-documents/picker', () => ({
   isErrorWithCode: jest.fn(() => false),
 }));
 
-jest.mock('react-native-blob-util', () => ({
-  __esModule: true,
-  fs: {
-    dirs: { DocumentDir: '/mock/documents' },
-    exists: jest.fn(async () => false),
-    mkdir: jest.fn(async () => undefined),
-    ls: jest.fn(async () => []),
-    cp: jest.fn(async () => undefined),
-    unlink: jest.fn(async () => undefined),
-    // 派生正文写入用：先清空再顺序追加
-    writeFile: jest.fn(async () => 0),
-    appendFile: jest.fn(async () => 0),
-    // 解析内核测试用：读取文件区间与文件信息
-    read: jest.fn(async () => new Uint8Array()),
-    stat: jest.fn(async () => ({
-      filename: 'mock.txt',
-      path: '/mock/documents/books/mock.txt',
-      size: 0,
-      type: 'file',
-      lastModified: 0,
-      created: null,
-    })),
-  },
-}));
+jest.mock('react-native-blob-util', () => {
+  // 默认网络请求桩：返回成功响应，供 CloneTTS 下载流程使用
+  const fetch = jest.fn(async () => ({
+    respInfo: { status: 200 },
+  }));
+  return {
+    __esModule: true,
+    default: {
+      config: jest.fn(() => ({ fetch })),
+    },
+    fs: {
+      dirs: { DocumentDir: '/mock/documents', CacheDir: '/mock/cache' },
+      exists: jest.fn(async () => false),
+      mkdir: jest.fn(async () => undefined),
+      ls: jest.fn(async () => []),
+      cp: jest.fn(async () => undefined),
+      unlink: jest.fn(async () => undefined),
+      // 派生正文写入用：先清空再顺序追加
+      writeFile: jest.fn(async () => 0),
+      appendFile: jest.fn(async () => 0),
+      // 解析内核测试用：读取文件区间与文件信息
+      read: jest.fn(async () => new Uint8Array()),
+      stat: jest.fn(async () => ({
+        filename: 'mock.txt',
+        path: '/mock/documents/books/mock.txt',
+        size: 0,
+        type: 'file',
+        lastModified: 0,
+        created: null,
+      })),
+    },
+  };
+});
 
 // SQLite 是原生模块，测试环境用空实现代替：默认查不到缓存、写入直接成功
 jest.mock('@op-engineering/op-sqlite', () => ({

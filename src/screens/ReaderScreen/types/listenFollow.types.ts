@@ -2,6 +2,7 @@
  * 听书视窗跟随业务类型
  *
  * - 只服务阅读页的 useListenViewFollow Hook：跟字开关、跨章跟随、同章跟随滚动。
+ * - 同章跟随按顶部栏偏移定位到段落顶部，与书签定位保持一致。
  */
 
 import type { ParsedChapterSpan } from '../../../types/parse.types';
@@ -25,9 +26,7 @@ export type ListenViewFollowInput = {
   paragraphs: ParagraphLayout[];
   /** 当前章正文是否加载中 */
   loading: boolean;
-  /** 段落是否已在当前可视区内 */
-  isParagraphVisible: (paragraphIndex: number) => boolean;
-  /** 滚动到目标段落；正文列表未挂载时返回 false */
+  /** 滚动到目标段落；正文列表未挂载时返回 false（已含顶部栏偏移） */
   scrollToParagraph: (paragraphIndex: number, animated: boolean) => boolean;
   /** 听书自动切章回调：由阅读页导航 Hook 重置定位与进度状态并切换章下标 */
   onSwitchChapter: (targetIndex: number, sentenceIndex: number) => void;
