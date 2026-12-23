@@ -11,7 +11,7 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import TtsSpeedStepper from '../../../../components/TtsSpeedStepper';
-import { TTS_ENGINE_OPTIONS } from '../../../../services/common/listenSettings';
+import { TTS_ENGINE_OPTIONS } from '../../../../services/common/listenSettings.constants';
 import type { ReaderListenSheetProps } from '../../types/listen.types';
 import { styles } from './styles';
 

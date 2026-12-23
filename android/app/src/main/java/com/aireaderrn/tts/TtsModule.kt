@@ -23,7 +23,7 @@ import java.util.UUID
  *    直接绑定 Promise 并继续预排，避免每句 FLUSH 重建造成句间间隔。
  *
  * 为什么不是 TurboModule：app 自带的 TurboModule 规格在本机 RN 0.87 bridgeless 下
- * JS 侧始终取不到句柄（原生已创建成功），详见 plans/04-离线TTS基础朗读方案.md。
+ * JS 侧始终取不到句柄（原生已创建成功），因此改用普通 ReactPackage + ReactContextBaseJavaModule。
  */
 class TtsModule(reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {

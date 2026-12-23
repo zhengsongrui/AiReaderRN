@@ -7,10 +7,8 @@
  */
 
 import { getBookParseState, subscribeBookParse } from '../src/services/common/bookParseStore';
-import {
-  DEFAULT_LISTEN_SETTINGS,
-  getListenSettings,
-} from '../src/services/common/listenSettings';
+import { getListenSettings } from '../src/services/common/listenSettings';
+import { DEFAULT_LISTEN_SETTINGS } from '../src/services/common/listenSettings.constants';
 import { clearChapterLayoutCache } from '../src/services/reader/chapterLayoutCache';
 import { readChapterText } from '../src/services/reader/chapterReader';
 import {
@@ -48,9 +46,12 @@ jest.mock('../src/services/reader/chapterReader', () => ({
 
 jest.mock('../src/services/common/listenSettings', () => {
   const actual = jest.requireActual('../src/services/common/listenSettings');
+  const constants = jest.requireActual(
+    '../src/services/common/listenSettings.constants',
+  );
   return {
     ...actual,
-    getListenSettings: jest.fn(() => actual.DEFAULT_LISTEN_SETTINGS),
+    getListenSettings: jest.fn(() => constants.DEFAULT_LISTEN_SETTINGS),
   };
 });
 

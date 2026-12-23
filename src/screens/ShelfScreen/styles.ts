@@ -34,12 +34,6 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1F2329',
   },
-  // 设置入口：用字形代替图片资源，避免新增图标依赖
-  settingsIcon: {
-    fontSize: 20,
-    lineHeight: 24,
-    color: '#4E5969',
-  },
   // 列表容器：占满标题栏与导入栏之间区域
   list: {
     flex: 1,

@@ -7,7 +7,8 @@
 
 import { Pressable, Text, View } from 'react-native';
 
-import type { ReaderFooterProps } from '../../types/catalog.types';
+import type { ReaderFooterProps } from '../../types/readerChrome.types';
+import { FOOTER_VERTICAL_PADDING } from './footer.constants';
 import { styles } from './styles';
 
 /** 翻章栏：小号描边按钮分列两侧，章节计数居中，边界章节置灰 */
@@ -20,7 +21,12 @@ function ReaderFooter({
   bottomInset,
 }: ReaderFooterProps) {
   return (
-    <View style={[styles.footer, { paddingBottom: bottomInset + 12 }]}>
+    <View
+      style={[
+        styles.footer,
+        { paddingBottom: bottomInset + FOOTER_VERTICAL_PADDING },
+      ]}
+    >
       <Pressable
         style={[styles.navButton, !hasPrev && styles.navButtonDisabled]}
         disabled={!hasPrev}

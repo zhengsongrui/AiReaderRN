@@ -8,7 +8,8 @@
 
 import { Pressable, Text, View, type DimensionValue } from 'react-native';
 
-import type { ReaderHeaderProps } from '../../types/catalog.types';
+import SettingIcon from '../../../../components/SettingIcon';
+import type { ReaderHeaderProps } from '../../types/readerChrome.types';
 import { styles } from './styles';
 
 /** 顶栏：返回 + 书名，下方附目录建立进度条 */
@@ -42,7 +43,8 @@ function ReaderHeader({
           accessibilityRole="button"
           accessibilityLabel="设置"
         >
-          <Text style={styles.settings}>⚙</Text>
+          {/* 设置图标：使用设计提供的 settings.svg，fill 跟随界面灰蓝文字色 */}
+          <SettingIcon size={20} />
         </Pressable>
       </View>
 

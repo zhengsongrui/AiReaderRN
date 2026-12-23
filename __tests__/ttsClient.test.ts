@@ -36,6 +36,15 @@ const BASE_SETTINGS = {
   cloneVoice: '',
   cloneSpeed: 10,
   clonePrefetchCount: 2,
+  emotionBaseUrl: 'http://live2d.zhengsongrui.life',
+  emotionVoice: '',
+  emotionSpeed: 10,
+  emotionPrefetchCount: 2,
+  emotionAlpha: 0.65,
+  emotionMode: 3 as const,
+  emotionAudioPrompt: '',
+  emotionVector: [0, 0, 0, 0, 0, 0, 0, 1],
+  emotionText: '',
 };
 
 jest.mock('../src/services/common/listenSettings', () => ({

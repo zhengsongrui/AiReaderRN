@@ -12,40 +12,15 @@ import {
   saveListenSettingsRecord,
 } from '../../db/listenSettingsRepo';
 import type { ListenSettings, TtsEngineId } from '../../types/tts.types';
-
-/** CloneTTS 默认本地服务地址（服务跑在手机本机时可直接访问） */
-export const DEFAULT_CLONE_BASE_URL = 'http://127.0.0.1:8883';
-
-/** 语速档位范围与步长：10 = 1.0x，6 = 0.6x，16 = 1.6x */
-export const TTS_SPEED_DEFAULT = 10;
-export const TTS_SPEED_MIN = 6;
-export const TTS_SPEED_MAX = 16;
-export const TTS_SPEED_STEP = 1;
-
-/** CloneTTS 预取句数范围：默认 2 句，0 表示关闭预取 */
-export const TTS_PREFETCH_DEFAULT = 2;
-export const TTS_PREFETCH_MIN = 0;
-export const TTS_PREFETCH_MAX = 5;
-export const TTS_PREFETCH_STEP = 1;
-
-/** 引擎展示清单：设置页与暂停弹窗按此渲染选项，id 同时是持久化值 */
-export const TTS_ENGINE_OPTIONS: ReadonlyArray<{
-  id: TtsEngineId;
-  label: string;
-}> = [
-  { id: 'system', label: '系统语音' },
-  { id: 'clonetts', label: 'CloneTTS' },
-];
-
-/** 默认听书设置：系统语音为默认引擎 */
-export const DEFAULT_LISTEN_SETTINGS: ListenSettings = {
-  engineId: 'system',
-  systemSpeed: TTS_SPEED_DEFAULT,
-  cloneBaseUrl: DEFAULT_CLONE_BASE_URL,
-  cloneVoice: '',
-  cloneSpeed: TTS_SPEED_DEFAULT,
-  clonePrefetchCount: TTS_PREFETCH_DEFAULT,
-};
+import {
+  DEFAULT_LISTEN_SETTINGS,
+  TTS_PREFETCH_DEFAULT,
+  TTS_PREFETCH_MAX,
+  TTS_PREFETCH_MIN,
+  TTS_SPEED_DEFAULT,
+  TTS_SPEED_MAX,
+  TTS_SPEED_MIN,
+} from './listenSettings.constants';
 
 /** 把语速档位规整到合法范围；非法值回落默认档位 */
 export function clampTtsSpeed(value: number): number {
@@ -77,6 +52,54 @@ export function formatTtsPrefetchCount(count: number): string {
   return safe === 0 ? '关闭' : `${safe} 句`;
 }
 
+/**
+ * 读取指定引擎的语速档位；不传 engineId 时取当前引擎。
+ * 各引擎语速分别持久化，这里统一字段映射，避免调用方各写一份分支。
+ */
+export function getEngineSpeed(
+  settings: ListenSettings,
+  engineId: TtsEngineId = settings.engineId,
+): number {
+  if (engineId === 'system') {
+    return settings.systemSpeed;
+  }
+  if (engineId === 'clonetts') {
+    return settings.cloneSpeed;
+  }
+  return settings.emotionSpeed;
+}
+
+/** 生成“修改指定引擎语速”的设置补丁，供 updateListenSettings 使用 */
+export function engineSpeedPatch(
+  engineId: TtsEngineId,
+  speed: number,
+): Partial<Omit<ListenSettings, 'engineId'>> {
+  if (engineId === 'system') {
+    return { systemSpeed: speed };
+  }
+  if (engineId === 'clonetts') {
+    return { cloneSpeed: speed };
+  }
+  return { emotionSpeed: speed };
+}
+
+/**
+ * 读取指定引擎的预取句数：系统语音不预取（返回 0），在线引擎各读自己的预取设置。
+ * 统一在这里处理引擎字段映射，播放器只关心最终句数。
+ */
+export function getEnginePrefetchCount(
+  settings: ListenSettings,
+  engineId: TtsEngineId = settings.engineId,
+): number {
+  if (engineId === 'clonetts') {
+    return clampTtsPrefetchCount(settings.clonePrefetchCount);
+  }
+  if (engineId === 'emotiontts') {
+    return clampTtsPrefetchCount(settings.emotionPrefetchCount);
+  }
+  return 0;
+}
+
 /** 当前设置快照：字段变化时整体替换，保证订阅快照引用稳定 */
 let state: ListenSettings = { ...DEFAULT_LISTEN_SETTINGS };
 
@@ -97,12 +120,15 @@ function emit(): void {
   listeners.forEach(listener => listener());
 }
 
-/** 串行写库；失败静默，内存设置继续生效 */
+/** 串行写库；失败只记日志，内存设置继续生效 */
 function persist(next: ListenSettings): Promise<void> {
   saveTask = saveTask
     .catch(() => {})
     .then(() => saveListenSettingsRecord(next))
-    .catch(() => {});
+    .catch((error: unknown) => {
+      // 写库失败时界面仍会更新，必须留日志，否则退出 App 后才发现配置丢了
+      console.warn('[listenSettings] 写库失败', error);
+    });
   return saveTask;
 }
 
@@ -134,6 +160,11 @@ export function loadListenSettings(): Promise<void> {
         emit();
       }
       loaded = true;
+    })
+    .catch((error: unknown) => {
+      // 读库失败保留默认值，但要留日志，避免静默回落默认配置
+      console.warn('[listenSettings] 读库失败', error);
+      throw error;
     })
     .finally(() => {
       loading = null;

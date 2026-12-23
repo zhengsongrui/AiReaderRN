@@ -12,6 +12,10 @@ import { Alert } from 'react-native';
 
 import { useListenSettings } from '../../../hooks/useListenSettings';
 import {
+  engineSpeedPatch,
+  getEngineSpeed,
+} from '../../../services/common/listenSettings';
+import {
   getListenPlayerState,
   pauseListen,
   playFrom,
@@ -50,10 +54,7 @@ export function useListenMode(
   /** 当前听书引擎 */
   const engineId = listenSettings.engineId;
   /** 当前引擎语速档位：按引擎取各自保存的语速 */
-  const speed =
-    engineId === 'system'
-      ? listenSettings.systemSpeed
-      : listenSettings.cloneSpeed;
+  const speed = getEngineSpeed(listenSettings, engineId);
 
   /** 切换当前听书引擎：立即保存设置；下次朗读或继续时由 ttsClient 自动切换发声引擎 */
   const changeEngine = useCallback(
@@ -66,11 +67,7 @@ export function useListenMode(
   /** 调整当前引擎语速：写入当前引擎自己的语速字段 */
   const changeSpeed = useCallback(
     (nextSpeed: number) => {
-      updateSettings(
-        engineId === 'system'
-          ? { systemSpeed: nextSpeed }
-          : { cloneSpeed: nextSpeed },
-      );
+      updateSettings(engineSpeedPatch(engineId, nextSpeed));
     },
     [engineId, updateSettings],
   );

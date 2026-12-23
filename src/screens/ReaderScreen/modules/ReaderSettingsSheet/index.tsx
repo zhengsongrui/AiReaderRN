@@ -10,6 +10,7 @@
 import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { stepValue } from '../../../../services/reader/readerStyle';
 import {
   BACKGROUND_COLORS,
   FONT_COLORS,
@@ -26,8 +27,7 @@ import {
   PARAGRAPH_SPACING_MAX,
   PARAGRAPH_SPACING_MIN,
   PARAGRAPH_SPACING_STEP,
-  stepValue,
-} from '../../../../services/reader/readerStyle';
+} from '../../../../services/reader/readerStyle.constants';
 import type { ReaderSettingsSheetProps } from '../../types/readerSettings.types';
 import { styles } from './styles';
 
@@ -69,45 +69,56 @@ function ColorRow({ label, colors, value, onSelect }: ColorRowProps) {
   );
 }
 
-/** 档位行属性 */
+/** 档位行属性：数值项统一由行内按步长取整并夹取边界 */
 type StepperRowProps = {
   /** 行标题 */
   label: string;
-  /** 当前值文案，如 17px / 80% */
-  valueText: string;
-  /** 是否还能减小 / 增大 */
-  canDecrease: boolean;
-  canIncrease: boolean;
-  onDecrease: () => void;
-  onIncrease: () => void;
+  /** 当前值 */
+  value: number;
+  /** 下限与上限 */
+  min: number;
+  max: number;
+  /** 步长 */
+  step: number;
+  /** 当前值展示文案，如 17px / 80% */
+  format: (value: number) => string;
+  /** 步进后提交新值 */
+  onChange: (value: number) => void;
 };
 
 /** 档位行：标题 + − 值 +，到边界时按钮置灰 */
 function StepperRow({
   label,
-  valueText,
-  canDecrease,
-  canIncrease,
-  onDecrease,
-  onIncrease,
+  value,
+  min,
+  max,
+  step,
+  format,
+  onChange,
 }: StepperRowProps) {
+  const canDecrease = value > min;
+  const canIncrease = value < max;
+  /** 按当前值与方向取整并夹取边界，保证停在合法档位 */
+  const stepBy = (delta: number) =>
+    onChange(stepValue(value + delta, step, min, max));
+
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
       <View style={styles.stepper}>
         <Pressable
           style={[styles.stepButton, !canDecrease && styles.stepButtonDisabled]}
-          onPress={onDecrease}
+          onPress={() => stepBy(-step)}
           disabled={!canDecrease}
           accessibilityRole="button"
           accessibilityLabel={`减小${label}`}
         >
           <Text style={styles.stepText}>−</Text>
         </Pressable>
-        <Text style={styles.value}>{valueText}</Text>
+        <Text style={styles.value}>{format(value)}</Text>
         <Pressable
           style={[styles.stepButton, !canIncrease && styles.stepButtonDisabled]}
-          onPress={onIncrease}
+          onPress={() => stepBy(step)}
           disabled={!canIncrease}
           accessibilityRole="button"
           accessibilityLabel={`增大${label}`}
@@ -128,44 +139,6 @@ function ReaderSettingsSheet({
 }: ReaderSettingsSheetProps) {
   // 底部安全区：避免最后一行被 Android 导航栏 / iOS 手势条压住
   const insets = useSafeAreaInsets();
-
-  // 数值项统一“当前值 + 步长 → 取整并夹取边界”，保证停在合法档位
-  const stepFontSize = (delta: number) =>
-    onChange({
-      fontSize: stepValue(
-        settings.fontSize + delta,
-        FONT_SIZE_STEP,
-        FONT_SIZE_MIN,
-        FONT_SIZE_MAX,
-      ),
-    });
-  const stepLineHeight = (delta: number) =>
-    onChange({
-      lineHeight: stepValue(
-        settings.lineHeight + delta,
-        LINE_HEIGHT_STEP,
-        LINE_HEIGHT_MIN,
-        LINE_HEIGHT_MAX,
-      ),
-    });
-  const stepParagraphSpacing = (delta: number) =>
-    onChange({
-      paragraphSpacing: stepValue(
-        settings.paragraphSpacing + delta,
-        PARAGRAPH_SPACING_STEP,
-        PARAGRAPH_SPACING_MIN,
-        PARAGRAPH_SPACING_MAX,
-      ),
-    });
-  const stepOpacity = (delta: number) =>
-    onChange({
-      backgroundOpacity: stepValue(
-        settings.backgroundOpacity + delta,
-        OPACITY_STEP,
-        OPACITY_MIN,
-        OPACITY_MAX,
-      ),
-    });
 
   return (
     <Modal
@@ -204,21 +177,23 @@ function ReaderSettingsSheet({
           {/* 背景透明度：30% - 100%，步长 10% */}
           <StepperRow
             label="背景透明度"
-            valueText={`${Math.round(settings.backgroundOpacity * 100)}%`}
-            canDecrease={settings.backgroundOpacity > OPACITY_MIN}
-            canIncrease={settings.backgroundOpacity < OPACITY_MAX}
-            onDecrease={() => stepOpacity(-OPACITY_STEP)}
-            onIncrease={() => stepOpacity(OPACITY_STEP)}
+            value={settings.backgroundOpacity}
+            min={OPACITY_MIN}
+            max={OPACITY_MAX}
+            step={OPACITY_STEP}
+            format={value => `${Math.round(value * 100)}%`}
+            onChange={backgroundOpacity => onChange({ backgroundOpacity })}
           />
 
           {/* 字体大小：12 - 28px */}
           <StepperRow
             label="字体大小"
-            valueText={`${settings.fontSize}px`}
-            canDecrease={settings.fontSize > FONT_SIZE_MIN}
-            canIncrease={settings.fontSize < FONT_SIZE_MAX}
-            onDecrease={() => stepFontSize(-FONT_SIZE_STEP)}
-            onIncrease={() => stepFontSize(FONT_SIZE_STEP)}
+            value={settings.fontSize}
+            min={FONT_SIZE_MIN}
+            max={FONT_SIZE_MAX}
+            step={FONT_SIZE_STEP}
+            format={value => `${value}px`}
+            onChange={fontSize => onChange({ fontSize })}
           />
 
           {/* 字体粗细：常规 / 加粗两档点选 */}
@@ -261,21 +236,23 @@ function ReaderSettingsSheet({
           {/* 行间距：16 - 48px */}
           <StepperRow
             label="行间距"
-            valueText={`${settings.lineHeight}px`}
-            canDecrease={settings.lineHeight > LINE_HEIGHT_MIN}
-            canIncrease={settings.lineHeight < LINE_HEIGHT_MAX}
-            onDecrease={() => stepLineHeight(-LINE_HEIGHT_STEP)}
-            onIncrease={() => stepLineHeight(LINE_HEIGHT_STEP)}
+            value={settings.lineHeight}
+            min={LINE_HEIGHT_MIN}
+            max={LINE_HEIGHT_MAX}
+            step={LINE_HEIGHT_STEP}
+            format={value => `${value}px`}
+            onChange={lineHeight => onChange({ lineHeight })}
           />
 
           {/* 段间距：0 - 32px */}
           <StepperRow
             label="段间距"
-            valueText={`${settings.paragraphSpacing}px`}
-            canDecrease={settings.paragraphSpacing > PARAGRAPH_SPACING_MIN}
-            canIncrease={settings.paragraphSpacing < PARAGRAPH_SPACING_MAX}
-            onDecrease={() => stepParagraphSpacing(-PARAGRAPH_SPACING_STEP)}
-            onIncrease={() => stepParagraphSpacing(PARAGRAPH_SPACING_STEP)}
+            value={settings.paragraphSpacing}
+            min={PARAGRAPH_SPACING_MIN}
+            max={PARAGRAPH_SPACING_MAX}
+            step={PARAGRAPH_SPACING_STEP}
+            format={value => `${value}px`}
+            onChange={paragraphSpacing => onChange({ paragraphSpacing })}
           />
         </View>
       </View>

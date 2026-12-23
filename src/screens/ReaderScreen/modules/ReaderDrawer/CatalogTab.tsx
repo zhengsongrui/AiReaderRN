@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 
 import { useReaderScrollbar } from '../../hooks/useReaderScrollbar';
-import type { CatalogTabProps } from '../../types/catalog.types';
+import type { CatalogTabProps } from '../../types/readerDrawer.types';
 import ReaderScrollbar from '../ReaderScrollbar';
 import { styles } from './styles';
 

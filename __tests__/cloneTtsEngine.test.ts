@@ -1,8 +1,8 @@
 /**
  * CloneTTS 引擎单元测试
  *
- * 覆盖：缓存命中直接播放、请求地址与参数、预取去重与共享下载、HTTP/网络错误映射、
- *       播放错误归一、stop 取消在途下载与播放、缓存文件清理。
+ * 覆盖：缓存命中直接播放、请求地址与参数、预取去重与共享下载、预取串行队列与插队、
+ *       HTTP/网络错误映射、播放错误归一、stop 取消在途下载与播放、缓存文件清理。
  */
 
 import { NativeModules } from 'react-native';
@@ -35,6 +35,15 @@ const SETTINGS: ListenSettings = {
   cloneVoice: 'e60043',
   cloneSpeed: 12,
   clonePrefetchCount: 2,
+  emotionBaseUrl: 'http://live2d.zhengsongrui.life',
+  emotionVoice: '',
+  emotionSpeed: 10,
+  emotionPrefetchCount: 2,
+  emotionAlpha: 0.65,
+  emotionMode: 3,
+  emotionAudioPrompt: '',
+  emotionVector: [0, 0, 0, 0, 0, 0, 0, 1],
+  emotionText: '',
 };
 
 /** 原生播放模块桩 */
@@ -270,4 +279,123 @@ test('prepare 首次调用会清理超出上限的最旧缓存', async () => {
 
   expect(mockedUnlink).toHaveBeenCalledTimes(1);
   expect(mockedUnlink).toHaveBeenCalledWith('/mock/cache/tts/file-0.wav');
+});
+
+/** 可控下载：每次 fetch 返回一个待手动结算的 Promise，并按发出顺序记录地址 */
+function createControlledFetch() {
+  const resolvers: Array<() => void> = [];
+  const urls: string[] = [];
+  const fetch = jest.fn((...args: [string, string]) => {
+    urls.push(args[1]);
+    return new Promise<{ respInfo: { status: number } }>(resolve => {
+      resolvers.push(() => resolve({ respInfo: { status: 200 } }));
+    });
+  });
+  return { fetch, resolvers, urls };
+}
+
+test('多句预取按 FIFO 串行排队，同一时刻只有一个请求在途', async () => {
+  const { fetch, resolvers, urls } = createControlledFetch();
+  mockedConfig.mockReturnValue({ fetch });
+  const engine = createCloneTtsEngine();
+
+  engine.prefetch?.('第一句。');
+  engine.prefetch?.('第二句。');
+  engine.prefetch?.('第三句。');
+  await flush();
+  // 只有队首预取真正发出请求，其余在队列里等下载槽
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  resolvers[0]();
+  await flush();
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  resolvers[1]();
+  await flush();
+  expect(fetch).toHaveBeenCalledTimes(3);
+
+  resolvers[2]();
+  await flush();
+  // 请求顺序与提交顺序一致
+  expect(urls[0]).toContain(encodeURIComponent('第一句。'));
+  expect(urls[1]).toContain(encodeURIComponent('第二句。'));
+  expect(urls[2]).toContain(encodeURIComponent('第三句。'));
+});
+
+test('当前句朗读不等预取队列，前一个预取未结束时也能立即下载并播放', async () => {
+  const { fetch, resolvers, urls } = createControlledFetch();
+  mockedConfig.mockReturnValue({ fetch });
+  const engine = createCloneTtsEngine();
+
+  engine.prefetch?.('第一句。');
+  engine.prefetch?.('第二句。');
+  engine.prefetch?.('第三句。');
+  await flush();
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  // 当前句是紧急请求：不排队，立刻发出第 2 个请求
+  const speaking = engine.speak('当前句。');
+  await flush();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(urls[1]).toContain(encodeURIComponent('当前句。'));
+
+  // 结算当前句的请求：预取槽仍被第一句占用，排队的预取没有提前发出
+  resolvers[1]();
+  await speaking;
+  expect(mockPlayer.playFile).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('朗读命中排队中的预取项时插队立即下载', async () => {
+  const { fetch, resolvers, urls } = createControlledFetch();
+  mockedConfig.mockReturnValue({ fetch });
+  const engine = createCloneTtsEngine();
+
+  engine.prefetch?.('第一句。');
+  engine.prefetch?.('第二句。');
+  engine.prefetch?.('第三句。');
+  await flush();
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  // 第二句还在队列里等待：朗读它应插队，不必等第一句下载结束
+  const speaking = engine.speak('第二句。');
+  await flush();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(urls[1]).toContain(encodeURIComponent('第二句。'));
+
+  resolvers[1]();
+  await speaking;
+  expect(mockPlayer.playFile).toHaveBeenCalledTimes(1);
+});
+
+test('stop 清空预取队列，取消后不再发起后续预取请求', async () => {
+  let rejectFetch: (reason: unknown) => void = () => {};
+  const request = new Promise<{ respInfo: { status: number } }>(
+    (_resolve, reject) => {
+      rejectFetch = reject;
+    },
+  ) as Promise<{ respInfo: { status: number } }> & { cancel: jest.Mock };
+  request.cancel = jest.fn(() => {
+    const error = new Error('canceled');
+    error.name = 'CanceledFetchError';
+    rejectFetch(error);
+    return Promise.resolve();
+  });
+  const fetch = jest.fn(() => request);
+  mockedConfig.mockReturnValue({ fetch });
+  const engine = createCloneTtsEngine();
+
+  engine.prefetch?.('第一句。');
+  engine.prefetch?.('第二句。');
+  engine.prefetch?.('第三句。');
+  await flush();
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  await engine.stop();
+  await flush();
+  await flush();
+
+  // 在途请求被取消，排队中的预取项随之作废，没有新的请求发出
+  expect(request.cancel).toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

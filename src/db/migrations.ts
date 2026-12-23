@@ -8,7 +8,7 @@
 import type { DB } from '@op-engineering/op-sqlite';
 
 /** 当前结构版本：新增表或字段时自增 */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 10;
 
 /** v1：书架条目与章节索引 */
 const V1_STATEMENTS: string[] = [
@@ -102,10 +102,87 @@ const V7_STATEMENTS: string[] = [
   );`,
 ];
 
-/** v8：CloneTTS 预取句数，0 表示关闭预取 */
-const V8_STATEMENTS: string[] = [
-  'ALTER TABLE listen_settings ADD COLUMN clone_prefetch_count INTEGER NOT NULL DEFAULT 2;',
+/**
+ * v8 ~ v10：listen_settings 结构补齐（按真实列自愈）
+ *
+ * - v8 的 CloneTTS 预取列与 v9 的语气 TTS 列合并到本段，避免 DDL 在两处重复维护。
+ * - 旧版迁移只按 PRAGMA user_version 判断是否执行，设备上出现过「版本号已到 9 但列没补齐」的漂移，
+ *   导致听书设置的读写全部报错（错误又被上层静默吞掉，表现为退出 App 后配置全丢）。
+ * - 因此这里不看具体版本号，只按 PRAGMA table_info 的真实列逐条补，缺表则按完整定义建表。
+ * - 列定义即 listen_settings 最终结构，与 listenSettingsRepo.SETTINGS_COLUMNS 一一对应。
+ */
+const LISTEN_SETTINGS_COLUMN_DDL: ReadonlyArray<{ name: string; ddl: string }> = [
+  { name: 'engine_id', ddl: "engine_id TEXT NOT NULL DEFAULT 'system'" },
+  { name: 'system_speed', ddl: 'system_speed INTEGER NOT NULL DEFAULT 10' },
+  {
+    name: 'clone_base_url',
+    ddl: "clone_base_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:8883'",
+  },
+  { name: 'clone_voice', ddl: "clone_voice TEXT NOT NULL DEFAULT ''" },
+  { name: 'clone_speed', ddl: 'clone_speed INTEGER NOT NULL DEFAULT 10' },
+  {
+    name: 'clone_prefetch_count',
+    ddl: 'clone_prefetch_count INTEGER NOT NULL DEFAULT 2',
+  },
+  {
+    name: 'emotion_base_url',
+    ddl: "emotion_base_url TEXT NOT NULL DEFAULT 'http://live2d.zhengsongrui.life'",
+  },
+  { name: 'emotion_voice', ddl: "emotion_voice TEXT NOT NULL DEFAULT ''" },
+  { name: 'emotion_speed', ddl: 'emotion_speed INTEGER NOT NULL DEFAULT 10' },
+  {
+    name: 'emotion_prefetch_count',
+    ddl: 'emotion_prefetch_count INTEGER NOT NULL DEFAULT 2',
+  },
+  { name: 'emotion_alpha', ddl: 'emotion_alpha REAL NOT NULL DEFAULT 0.65' },
+  { name: 'emotion_mode', ddl: 'emotion_mode INTEGER NOT NULL DEFAULT 3' },
+  {
+    name: 'emotion_audio_prompt',
+    ddl: "emotion_audio_prompt TEXT NOT NULL DEFAULT ''",
+  },
+  {
+    name: 'emotion_vector',
+    ddl: "emotion_vector TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0,1]'",
+  },
+  { name: 'emotion_text', ddl: "emotion_text TEXT NOT NULL DEFAULT ''" },
 ];
+
+/** 表整体缺失时的完整建表语句：主键 + 上述全部列 */
+const CREATE_LISTEN_SETTINGS_SQL = `CREATE TABLE IF NOT EXISTS listen_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  ${LISTEN_SETTINGS_COLUMN_DDL.map(column => column.ddl).join(',\n  ')}
+);`;
+
+/**
+ * 计算把 listen_settings 补齐到完整结构所需的 ALTER 语句。
+ * @param existing PRAGMA table_info(listen_settings) 读到的现有列名
+ */
+export function buildListenSettingsRepairStatements(
+  existing: ReadonlyArray<string>,
+): string[] {
+  return LISTEN_SETTINGS_COLUMN_DDL.filter(
+    column => !existing.includes(column.name),
+  ).map(column => `ALTER TABLE listen_settings ADD COLUMN ${column.ddl};`);
+}
+
+/** 读取某张表当前存在的列名；表不存在时返回空数组 */
+async function readTableColumns(db: DB, table: string): Promise<string[]> {
+  const result = await db.execute(`PRAGMA table_info(${table});`);
+  return result.rows.map(row => String(row.name));
+}
+
+/** v10 修复：表缺失就建表，列缺失就逐条补列 */
+async function repairListenSettings(db: DB): Promise<void> {
+  const columns = await readTableColumns(db, 'listen_settings');
+  if (columns.length === 0) {
+    await db.execute(CREATE_LISTEN_SETTINGS_SQL);
+    return;
+  }
+  const statements = buildListenSettingsRepairStatements(columns);
+  if (statements.length > 0) {
+    await db.executeBatch(statements.map(sql => [sql]));
+  }
+}
 
 /** 读取当前结构版本 */
 async function readVersion(db: DB): Promise<number> {
@@ -148,8 +225,9 @@ export async function migrate(db: DB): Promise<void> {
     await db.executeBatch(V7_STATEMENTS.map(sql => [sql]));
   }
 
-  if (version < 8) {
-    await db.executeBatch(V8_STATEMENTS.map(sql => [sql]));
+  // v8 ~ v10 合并为一次结构自愈：v7 建表后缺少的预取列、语气 TTS 列都在这里补齐
+  if (version < 10) {
+    await repairListenSettings(db);
   }
 
   // PRAGMA 不支持参数占位符，此处拼接的是代码内的常量数字

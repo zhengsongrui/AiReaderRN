@@ -5,11 +5,11 @@
  */
 
 import {
-  DEFAULT_READER_SETTINGS,
   stepValue,
   getReaderBackground,
   getReaderTextStyle,
 } from '../src/services/reader/readerStyle';
+import { DEFAULT_READER_SETTINGS } from '../src/services/reader/readerStyle.constants';
 
 test('背景色按透明度与白色混合成实色', () => {
   // 默认米黄纸底：完全不透明

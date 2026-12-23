@@ -9,7 +9,7 @@
 import { Pressable, Text, View } from 'react-native';
 
 import type { BookParseStatus } from '../../../../types/parse.types';
-import type { ReaderHintProps } from '../../types/catalog.types';
+import type { ReaderHintProps } from '../../types/readerChrome.types';
 import { styles } from './styles';
 
 /** 按解析状态给出空态文案 */

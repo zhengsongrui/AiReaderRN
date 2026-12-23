@@ -3,10 +3,14 @@
  *
  * - 听书设置被数据库、公共设置服务、设置页与暂停弹窗共用，放在公共 types。
  * - 语速统一使用 10 进制档位：10 = 1.0x，12 = 1.2x，8 = 0.8x（与 CloneTTS 接口一致）。
+ * - 各引擎专用类型按引擎拆分：CloneTtsVoice 在 cloneTts.types.ts，
+ *   EmotionMode / EmotionTtsVoice 在 emotionTts.types.ts。
  */
 
+import type { EmotionMode } from './emotionTts.types';
+
 /** 当前支持的听书 TTS 引擎 id */
-export type TtsEngineId = 'system' | 'clonetts';
+export type TtsEngineId = 'system' | 'clonetts' | 'emotiontts';
 
 /** 听书全局设置：单行持久化，各引擎参数直接平铺为字段 */
 export type ListenSettings = {
@@ -22,16 +26,22 @@ export type ListenSettings = {
   cloneSpeed: number;
   /** CloneTTS 预取后续句数：0 表示关闭预取 */
   clonePrefetchCount: number;
-};
-
-/** CloneTTS /api/voices 返回的音色项（字段按接口实测结果收敛） */
-export type CloneTtsVoice = {
-  /** 音色唯一 id */
-  id: string;
-  /** 音色展示名 */
-  name: string;
-  /** 音色别名：调用 /api/tts 时通过 voice 参数传入 */
-  alias: string;
-  /** 音色推理步数：数值越大精度越高、耗时越长 */
-  numSteps: number;
+  /** 语气 TTS 服务地址，默认 http://live2d.zhengsongrui.life */
+  emotionBaseUrl: string;
+  /** 语气 TTS 音色 id（GET /voices 的 id）；空串表示默认音色 */
+  emotionVoice: string;
+  /** 语气 TTS 语速档位：10 = 1.0x */
+  emotionSpeed: number;
+  /** 语气 TTS 预取后续句数：0 表示关闭预取 */
+  emotionPrefetchCount: number;
+  /** 语气浓度（接口 emoAlpha）：0~1，默认 0.65 */
+  emotionAlpha: number;
+  /** 情感控制方式（接口 emotionMode）：1 / 2 / 3 */
+  emotionMode: EmotionMode;
+  /** 方式 1 的参考音频（接口 emoAudioPrompt）：音色 id 或服务端可读路径 */
+  emotionAudioPrompt: string;
+  /** 方式 2 的八维情感向量（接口 emoVector）：各维 0~1 */
+  emotionVector: number[];
+  /** 方式 3 的文本情感描述（接口 emoText）：留空由服务端自动推断 */
+  emotionText: string;
 };

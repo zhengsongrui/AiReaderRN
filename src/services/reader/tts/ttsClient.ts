@@ -4,6 +4,7 @@
  * 负责懒创建并缓存当前引擎、设置切换时停旧建新、串好 prepare + speak、
  * 用朗读代次防止过期请求发声，并暴露预热、预取、暂停与继续入口。
  */
+import { formatEmotionVector } from '../../common/emotionTtsSettings';
 import { getListenSettings } from '../../common/listenSettings';
 import type { TtsEngineId } from '../../../types/tts.types';
 import { createTtsEngine } from './engines';
@@ -36,6 +37,15 @@ function audioSettingsSnapshot(): string {
     settings.cloneBaseUrl.replace(/\/+$/, ''),
     settings.cloneVoice.trim(),
     settings.cloneSpeed,
+    // 语气 TTS：地址、音色、语速、情感参数任一变化都需要重新合成，不能沿用暂停的旧音频
+    settings.emotionBaseUrl.replace(/\/+$/, ''),
+    settings.emotionVoice.trim(),
+    settings.emotionSpeed,
+    settings.emotionMode,
+    settings.emotionAlpha,
+    settings.emotionAudioPrompt.trim(),
+    formatEmotionVector(settings.emotionVector),
+    settings.emotionText.trim(),
   ].join('|');
 }
 

@@ -7,11 +7,16 @@
 import type { TtsEngineId } from '../../../../types/tts.types';
 import type { TtsEngine } from '../types/ttsEngine.types';
 import { createCloneTtsEngine } from './cloneTtsEngine';
+import { createEmotionTtsEngine } from './emotionTtsEngine';
 import { createSystemTtsEngine } from './systemTtsEngine';
 
 /** 创建指定听书引擎实例；默认系统语音 */
 export function createTtsEngine(engineId: TtsEngineId = 'system'): TtsEngine {
-  return engineId === 'clonetts'
-    ? createCloneTtsEngine()
-    : createSystemTtsEngine();
+  if (engineId === 'clonetts') {
+    return createCloneTtsEngine();
+  }
+  if (engineId === 'emotiontts') {
+    return createEmotionTtsEngine();
+  }
+  return createSystemTtsEngine();
 }

@@ -7,7 +7,7 @@
 
 import { getDb } from '../../db';
 import { ensureReaderSettings } from '../../db/readerSettingsRepo';
-import { DEFAULT_READER_SETTINGS } from '../reader/readerStyle';
+import { DEFAULT_READER_SETTINGS } from '../reader/readerStyle.constants';
 import {
   ensureListenSettingsDefaults,
   loadListenSettings,
@@ -28,6 +28,8 @@ export function initApp(): Promise<void> {
     })().catch(error => {
       // 失败不缓存：下次启动或重试仍可重新执行初始化
       initTask = null;
+      // 初始化失败会让所有设置读不到默认值，必须留日志便于排查
+      console.warn('[appInit] 初始化失败', error);
       throw error;
     });
   }

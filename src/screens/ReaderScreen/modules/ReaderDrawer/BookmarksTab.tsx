@@ -8,7 +8,7 @@
 import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 
 import type { BookmarkRecord } from '../../../../types/bookmark.types';
-import type { BookmarksTabProps } from '../../types/catalog.types';
+import type { BookmarksTabProps } from '../../types/readerDrawer.types';
 import { styles } from './styles';
 
 /** 书签 tab：书签空态 / 书签列表 */

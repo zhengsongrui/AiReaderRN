@@ -14,6 +14,7 @@ import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShelfBooks } from './hooks/useShelfBooks';
+import SettingIcon from '../../components/SettingIcon';
 import type { RootStackParamList } from '../../navigation/types/navigation.types';
 import { startBookParse } from '../../services/common/bookParseStore';
 import type { ShelfBook } from '../../types/book.types';
@@ -71,7 +72,8 @@ function ShelfScreen() {
           accessibilityRole="button"
           accessibilityLabel="设置"
         >
-          <Text style={styles.settingsIcon}>⚙</Text>
+          {/* 设置图标：使用设计提供的 settings.svg，fill 跟随界面灰蓝文字色 */}
+          <SettingIcon size={22} />
         </Pressable>
       </View>
 

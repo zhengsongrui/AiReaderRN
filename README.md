@@ -1,23 +1,32 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+本项目是基于 [**React Native**](https://reactnative.dev) 的本地小说阅读与听书应用，使用 [`@react-native-community/cli`](https://github.com/react-native-community/cli) 初始化。
+
+代码结构、功能实现与修改入口见 [`Project_docs/AI代码索引.md`](Project_docs/AI代码索引.md:1)。
 
 ## 目录结构
 
 ```
 AiReaderRN/
-├── App.tsx                     # 应用入口，挂载导航
+├── App.tsx                     # 应用入口，挂载导航并触发启动初始化
 ├── index.js                    # RN 注册入口
 ├── __tests__/                  # Jest 单元测试
+├── __mocks__/                  # Jest 模块桩（svg 导入占位）
 ├── android/                    # Android 原生工程
 ├── ios/                        # iOS 原生工程
-├── dev_docs/                   # 开发流程与功能规格文档（仅参考）
-├── plans/                      # 实现方案文档
+├── Project_docs/               # AI 代码索引（现行实现导航与实现说明）
+├── docs/                       # 外部语音服务接口文档
+├── 上一版阅读器设计参考文档/    # 上一版阅读器设计参考（历史资料）
 ├── .roo/rules/                 # 项目编码规则
 └── src/
-    ├── db/                     # SQLite 仓库层（书签、解析结果、阅读进度、外观设置）
-    │   └── types/              # 数据库读写类型
+    ├── assets/icons/           # svg 图标（经 svg-transformer 作为组件导入）
+    ├── components/             # 跨页面共用 UI 组件
+    │   ├── SettingIcon/        # 设置图标（settings.svg）
+    │   └── TtsSpeedStepper/    # 听书语速步进控件
+    ├── db/                     # SQLite 仓库层（书库、章节索引、进度、书签、设置）
+    │   └── types/
     │       └── parsedBook.types.ts
     ├── hooks/                  # 跨页面共用的 Hook
-    │   └── useBookParseState.ts
+    │   ├── useBookParseState.ts
+    │   └── useListenSettings.ts
     ├── navigation/
     │   └── types/
     │       └── navigation.types.ts   # 路由参数表
@@ -25,176 +34,143 @@ AiReaderRN/
     │   ├── ShelfScreen/        # 书架页
     │   │   ├── index.tsx
     │   │   ├── styles.ts
-    │   │   ├── hooks/          # 页面专属 Hook
+    │   │   ├── hooks/
     │   │   │   └── useShelfBooks.ts
-    │   │   ├── types/          # 页面业务类型
+    │   │   ├── types/
     │   │   │   └── shelfBooks.types.ts
-    │   │   └── modules/        # 页面内部组件
+    │   │   └── modules/
     │   │       ├── BookMoreSheet/
     │   │       └── ShelfBookRow/
-    │   └── ReaderScreen/       # 阅读页
+    │   ├── ReaderScreen/       # 阅读页
+    │   │   ├── index.tsx
+    │   │   ├── styles.ts
+    │   │   ├── hooks/          # 正文滚动、手势、书签、听书、恢复等页面专属 Hook
+    │   │   ├── types/          # 页面业务类型（按业务拆分）
+    │   │   └── modules/        # ReaderActionBar / ReaderBody / ReaderDrawer / ReaderFooter /
+    │   │                       # ReaderHeader / ReaderHint / ReaderListenButton / ReaderListenSheet /
+    │   │                       # ReaderParagraph / ReaderScrollbar / ReaderSettingsSheet
+    │   └── SettingsScreen/     # 系统设置页
     │       ├── index.tsx
     │       ├── styles.ts
-    │       ├── hooks/          # 页面专属 Hook
-    │       │   ├── useBodyScroll.ts
-    │       │   ├── useBodyTapGesture.ts
-    │       │   ├── useBookmarks.ts
-    │       │   ├── useChapterContent.ts
-    │       │   ├── useListenMode.ts
-    │       │   ├── useListenViewFollow.ts
-    │       │   ├── useReaderChrome.ts
-    │       │   ├── useReaderNavigation.ts
-    │       │   ├── useReaderScrollbar.ts
-    │       │   ├── useReaderSettings.ts
-    │       │   ├── useReadingProgress.ts
-    │       │   ├── useReadingRestore.ts
-    │       │   └── useSlideVisibility.ts
-    │       ├── types/          # 页面业务类型（按业务拆分）
-    │       │   ├── bodyList.types.ts
-    │       │   ├── bodyScroll.types.ts
-    │       │   ├── bodyTapGesture.types.ts
-    │       │   ├── bookmarks.types.ts
-    │       │   ├── catalog.types.ts
-    │       │   ├── chapterContent.types.ts
-    │       │   ├── chrome.types.ts
-    │       │   ├── listen.types.ts
-    │       │   ├── listenFollow.types.ts
-    │       │   ├── paragraph.types.ts
-    │       │   ├── readerActions.types.ts
-    │       │   ├── readerBody.types.ts
-    │       │   ├── readerNavigation.types.ts
-    │       │   ├── readerSettings.types.ts
-    │       │   ├── readingProgress.types.ts
-    │       │   ├── readingRestore.types.ts
-    │       │   └── scrollbar.types.ts
-    │       └── modules/        # 页面内部组件（操作栏、抽屉、页眉页脚等）
-    │           ├── ReaderActionBar/
-    │           ├── ReaderBody/
-    │           ├── ReaderDrawer/     # index.tsx 抽屉骨架 + CatalogTab / BookmarksTab 子视图
-    │           ├── ReaderFooter/
-    │           ├── ReaderHeader/
-    │           ├── ReaderHint/
-    │           ├── ReaderListenButton/
-    │           ├── ReaderListenSheet/
-    │           ├── ReaderParagraph/
-    │           └── ReaderSettingsSheet/
+    │       └── modules/
+    │           └── ListenSettingsTab/   # 听书设置 tab
+    │               ├── index.tsx        # 引擎选择与试听编排
+    │               ├── styles.ts        # tab 内共享样式
+    │               ├── common/          # 本模块共享 TS（useVoiceList）
+    │               ├── modules/         # 本模块共享展示组件（音色选择、步进行、滑块行、试听按钮）
+    │               ├── clonetts/        # CloneTTS 参数表单
+    │               └── emotiontts/      # 语气 TTS 参数表单与展示常量
     ├── services/               # 纯 JS 业务逻辑，按场景归类
-    │   ├── common/             # 多场景共用（书键、解析状态、文本解析）
-    │   │   └── parse/
-    │   │       └── types/
-    │   │           └── parse.types.ts   # 流式解析 API 类型
-    │   ├── reader/             # 阅读页（分章、排版、锚点、书签、外观、listen/、tts/）
-    │   └── shelf/              # 书架（扫描、导入、删除、文件工具）
+    │   ├── common/             # 多场景共用（书键、解析状态、听书设置及常量、语气 TTS 设置、启动初始化、流式解析）
+    │   │   └── parse/          # 编码识别、解码、分章、派生正文与解析类型
+    │   ├── reader/             # 阅读页（分章、排版、锚点、书签、外观及常量、listen/、tts/）
+    │   ├── settings/           # 设置页（音色列表缓存与音色响应解析）
+    │   └── shelf/              # 书架（扫描、导入、删除、文件选择与工具）
     └── types/                  # 公共类型（跨业务共用）
         ├── book.types.ts
         ├── bookmark.types.ts
+        ├── cloneTts.types.ts
+        ├── emotionTts.types.ts
         ├── parse.types.ts
-        └── reader.types.ts
+        ├── reader.types.ts
+        └── tts.types.ts
 ```
 
 ### 目录划分约定
 
+- `src/assets/icons/`：svg 图标资源统一放这里，导入后由 `react-native-svg-transformer` 转成组件使用。
+- `src/components/`：被两个及以上页面共用的展示组件（如 `SettingIcon`、`TtsSpeedStepper`）。
 - `src/screens/<页面>/hooks/`：只服务单个页面的 Hook 放在页面内，避免顶层 `hooks` 膨胀。
-- `src/hooks/`：仅存放被两个及以上页面共用的 Hook（如 `useBookParseState`）。
+- `src/hooks/`：仅存放被两个及以上页面共用的 Hook（如 `useBookParseState`、`useListenSettings`）。
 - `src/services/<场景>/`：不依赖 React 组件的纯函数按使用场景归类；跨场景共用的放 `common/`。
-- `src/screens/<页面>/modules/`：页面内部组件各自独立目录，组件与样式文件成对出现；模块内部私有子组件可作同目录文件并复用本模块样式（如 `ReaderDrawer/CatalogTab.tsx`）。
-- `src/types/*.types.ts`：仅被两个及以上业务使用的类型才放最外层公共 `types`。
-- `src/screens/<页面>/types/`：页面专属类型放页面内，并按业务拆分（如 `bookmarks.types.ts`），不按 hooks / components 分层。
+- `src/screens/<页面>/modules/`：页面内部组件各自独立目录，组件与样式文件成对出现；模块内部共享 TSX 组件放模块的 `modules/`，共享 TS 文件放模块的 `common/`（如 `ListenSettingsTab/modules/VoiceField.tsx`、`ListenSettingsTab/common/useVoiceList.ts`），私有子组件可作同目录文件并复用本模块样式（如 `ReaderDrawer/CatalogTab.tsx`）。
+- `src/types/*.types.ts`：仅被两个及以上业务使用的类型才放最外层公共 `types`；按业务或引擎拆分（如 `cloneTts.types.ts`、`emotionTts.types.ts`）。
+- `src/screens/<页面>/types/`：页面专属类型放页面内，并按业务拆分（如 `bookmarks.types.ts`、`readerChrome.types.ts`、`readerDrawer.types.ts`），不按 hooks / components 分层。
 - `src/db/types/`、`src/services/<场景>/types/`：仅服务该业务内部的类型放业务目录下。
-- 类型文件统一使用 `.types.ts` 后缀；单文件私有的类型（如 `Utf8Check`）不强制外提。
+- 类型文件统一使用 `.types.ts` 后缀，常量文件统一使用 `.constants.ts` 后缀（如 `footer.constants.ts`、`readerStyle.constants.ts`）；单文件私有的类型与常量不强制外提。
 
-# Getting Started
+## 快速开始
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+> **提示**：开始前请先完成 [环境搭建](https://reactnative.dev/docs/set-up-your-environment) 指南中的准备步骤。
 
-## Step 1: Start Metro
+### 步骤 1：启动 Metro
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
-
-To start the Metro dev server, run the following command from the root of your React Native project:
+先运行 React Native 的 JavaScript 构建工具 **Metro**。在项目根目录执行：
 
 ```sh
-# Using npm
+# 使用 npm
 npm start
 
-# OR using Yarn
+# 或使用 Yarn
 yarn start
 ```
 
-## Step 2: Build and run your app
+### 步骤 2：构建并运行应用
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+Metro 运行后，在项目根目录新开一个终端窗口，选择以下任一命令构建并运行 Android 或 iOS 应用：
 
-### Android
+#### Android
 
 ```sh
-# Using npm
+# 使用 npm
 npm run android
 
-# OR using Yarn
+# 或使用 Yarn
 yarn android
 ```
 
-### iOS
+#### iOS
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+首次克隆项目或更新原生依赖后，需要先安装 CocoaPods 依赖。
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+第一次创建项目时，先运行 Ruby Bundler 安装 CocoaPods：
 
 ```sh
 bundle install
 ```
 
-Then, and every time you update your native dependencies, run:
+之后每次更新原生依赖时执行：
 
 ```sh
 bundle exec pod install
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+更多信息请参考 [CocoaPods 入门指南](https://guides.cocoapods.org/using/getting-started.html)。
 
 ```sh
-# Using npm
+# 使用 npm
 npm run ios
 
-# OR using Yarn
+# 或使用 Yarn
 yarn ios
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+如果环境配置正确，应用会在 Android 模拟器、iOS 模拟器或已连接的真机上启动。
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+除命令行外，也可以直接在 Android Studio 或 Xcode 中构建运行。
 
-## Step 3: Modify your app
+### 步骤 3：修改应用
 
-Now that you have successfully run the app, let's make changes!
+应用成功运行后，打开 `App.tsx` 修改代码。保存文件时，应用会自动刷新并反映改动，这由 [Fast Refresh](https://reactnative.dev/docs/fast-refresh) 提供支持。
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+需要强制重新加载时（例如重置应用状态），可以执行完整重载：
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+- **Android**：连按两次 <kbd>R</kbd>，或通过 <kbd>Ctrl</kbd> + <kbd>M</kbd>（Windows/Linux）、<kbd>Cmd ⌘</kbd> + <kbd>M</kbd>（macOS）打开 **Dev Menu** 并选择 **"Reload"**。
+- **iOS**：在 iOS 模拟器中按 <kbd>R</kbd>。
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+### 下一步
 
-## Congratulations! :tada:
+- 需要把新的 React Native 代码集成到现有应用时，参考 [集成指南](https://reactnative.dev/docs/integration-with-existing-apps)。
+- 想进一步了解 React Native，可查看 [官方文档](https://reactnative.dev/docs/getting-started)。
 
-You've successfully run and modified your React Native App. :partying_face:
+## 常见问题
 
-### Now what?
+按上述步骤操作遇到问题时，请查看 [问题排查](https://reactnative.dev/docs/troubleshooting) 页面。
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+## 更多资料
 
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+- [React Native 官网](https://reactnative.dev) - 了解 React Native 的更多信息。
+- [环境搭建](https://reactnative.dev/docs/environment-setup) - 一次性完成 React Native 环境配置。
+- [基础知识](https://reactnative.dev/docs/getting-started) - React Native 基础入门导览。
+- [官方博客](https://reactnative.dev/blog) - 阅读最新的 React Native 官方博客文章。
+- [`@facebook/react-native`](https://github.com/facebook/react-native) - React Native 开源 GitHub 仓库。

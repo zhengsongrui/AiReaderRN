@@ -12,9 +12,10 @@ import {
   loadReaderSettings,
   saveReaderSettings,
 } from '../../../db/readerSettingsRepo';
-import { DEFAULT_READER_SETTINGS } from '../../../services/reader/readerStyle';
+import { DEFAULT_READER_SETTINGS } from '../../../services/reader/readerStyle.constants';
 import type { ReaderSettings } from '../../../types/reader.types';
 import type { ReaderSettingsResult } from '../types/readerSettings.types';
+import { useDebouncedSave } from './useDebouncedSave';
 
 /** 去抖间隔：合并连续加减操作 */
 const SAVE_DELAY = 300;
@@ -27,30 +28,12 @@ export function useReaderSettings(): ReaderSettingsResult {
   const settingsRef = useRef<ReaderSettings>(DEFAULT_READER_SETTINGS);
   /** 用户是否已修改过设置：一旦修改，首次读库结果不得再覆盖 */
   const touchedRef = useRef(false);
-  /** 待写入数据库的最新设置 */
-  const pendingRef = useRef<ReaderSettings | null>(null);
-  /** 去抖定时器 */
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /** 清掉尚未触发的去抖定时器 */
-  const clearTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+  /** 写库失败静默：保留内存中的设置，下次修改会再次尝试 */
+  const saveSettings = useCallback((next: ReaderSettings) => {
+    saveReaderSettings(next).catch(() => {});
   }, []);
-
-  /** 立即把待写入设置落盘；没有待写入值时只清定时器 */
-  const flush = useCallback(() => {
-    clearTimer();
-    const pending = pendingRef.current;
-    if (!pending) {
-      return;
-    }
-    pendingRef.current = null;
-    // 写盘失败静默：保留内存中的设置，下次修改会再次尝试
-    saveReaderSettings(pending).catch(() => {});
-  }, [clearTimer]);
+  const { schedule, flush } = useDebouncedSave(SAVE_DELAY, saveSettings);
 
   // 首次挂载读取全局设置，没有记录时沿用默认值
   useEffect(() => {
@@ -81,15 +64,10 @@ export function useReaderSettings(): ReaderSettingsResult {
       touchedRef.current = true;
       const next = { ...settingsRef.current, ...patch };
       settingsRef.current = next;
-      pendingRef.current = next;
       setSettings(next);
-      clearTimer();
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        flush();
-      }, SAVE_DELAY);
+      schedule(next);
     },
-    [clearTimer, flush],
+    [schedule],
   );
 
   return { settings, updateSettings };

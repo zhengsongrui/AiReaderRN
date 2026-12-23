@@ -34,12 +34,7 @@ export const styles = StyleSheet.create({
   settingsButton: {
     width: 44,
     alignItems: 'flex-end',
-  },
-  // 设置图标：用字形代替图片资源
-  settings: {
-    fontSize: 18,
-    lineHeight: 22,
-    color: '#4E5969',
+    justifyContent: 'center',
   },
   // 进度轨道
   progressTrack: {

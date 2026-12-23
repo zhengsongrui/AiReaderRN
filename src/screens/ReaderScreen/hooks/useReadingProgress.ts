@@ -15,6 +15,7 @@ import {
 } from '../../../db/readingProgressRepo';
 import type { ReadingAnchor } from '../../../types/reader.types';
 import type { ReadingProgressResult } from '../types/readingProgress.types';
+import { useDebouncedSave } from './useDebouncedSave';
 
 /** 去抖间隔：合并滚动过程中的连续位置变化 */
 const SAVE_DELAY = 500;
@@ -24,39 +25,27 @@ export function useReadingProgress(bookKey: string): ReadingProgressResult {
   const [progress, setProgress] = useState<
     ReadingAnchor | null | undefined
   >(undefined);
-  /** 等待写入的最新锚点 */
-  const pendingRef = useRef<ReadingAnchor | null>(null);
   /** 最近一次安排写入的锚点，用于跳过重复上报 */
   const savedRef = useRef<ReadingAnchor | null>(null);
-  /** 去抖定时器 */
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /** 清掉尚未触发的去抖定时器 */
-  const clearTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  /** 立即把待写入锚点落盘；没有待写入值时只清定时器 */
-  const flush = useCallback(() => {
-    clearTimer();
-    const anchor = pendingRef.current;
-    if (!anchor) {
-      return;
-    }
-    pendingRef.current = null;
-    savedRef.current = anchor;
-    saveReadingProgress(bookKey, anchor).catch(() => {});
-  }, [bookKey, clearTimer]);
+  /** 当前书键对应的保存函数：换书时变化，由 flush 清理触发旧值写回旧书 */
+  const saveAnchorToDb = useCallback(
+    (anchor: ReadingAnchor) => {
+      savedRef.current = anchor;
+      saveReadingProgress(bookKey, anchor).catch(() => {});
+    },
+    [bookKey],
+  );
+  const { schedule, flush, cancel } = useDebouncedSave(
+    SAVE_DELAY,
+    saveAnchorToDb,
+  );
 
   // 换书时先清空旧状态，再读取新书进度，避免短暂显示上一本书的位置
   useEffect(() => {
     let active = true;
-    pendingRef.current = null;
     savedRef.current = null;
-    clearTimer();
+    cancel();
     setProgress(undefined);
 
     loadReadingProgress(bookKey)
@@ -75,7 +64,7 @@ export function useReadingProgress(bookKey: string): ReadingProgressResult {
     return () => {
       active = false;
     };
-  }, [bookKey, clearTimer]);
+  }, [bookKey, cancel]);
 
   // 卸载或换书前强制执行一次落盘
   useEffect(() => flush, [flush]);
@@ -101,20 +90,14 @@ export function useReadingProgress(bookKey: string): ReadingProgressResult {
         saved.sentenceIndex === anchor.sentenceIndex
       ) {
         // 最新位置已经落盘：取消仍在等待的旧锚点，避免旧值覆盖新位置
-        pendingRef.current = null;
-        clearTimer();
+        cancel();
         return;
       }
 
-      pendingRef.current = anchor;
-      clearTimer();
       // 定时结束统一交给 flush 落盘，与其它入口共用同一段逻辑
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        flush();
-      }, SAVE_DELAY);
+      schedule(anchor);
     },
-    [clearTimer, flush],
+    [cancel, schedule],
   );
 
   return { progress, saveAnchor };

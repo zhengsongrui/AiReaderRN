@@ -6,6 +6,11 @@
 
 import { StyleSheet } from 'react-native';
 
+import {
+  FOOTER_BUTTON_HEIGHT,
+  FOOTER_VERTICAL_PADDING,
+} from './footer.constants';
+
 export const styles = StyleSheet.create({
   // 翻章栏容器：按钮分列两侧、计数居中，顶部发丝分隔
   footer: {
@@ -13,13 +18,13 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: FOOTER_VERTICAL_PADDING,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E6EB',
   },
   // 翻章按钮：小号描边按钮
   navButton: {
-    height: 32,
+    height: FOOTER_BUTTON_HEIGHT,
     paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,

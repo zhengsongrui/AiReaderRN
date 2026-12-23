@@ -1,12 +1,23 @@
 /**
  * 听书设置单元测试
  *
- * 覆盖：语速工具、读库映射与默认值、幂等加载、切换引擎、更新参数、默认值初始化。
+ * 覆盖：语速工具、语气 TTS 工具、读库映射与默认值、幂等加载、
+ *       切换引擎、更新参数、默认值初始化。
  * 数据库连接用假实现替换，不依赖原生 SQLite。
  */
 
 import {
-  DEFAULT_LISTEN_SETTINGS,
+  clampEmotionAlpha,
+  clampEmotionMode,
+  clampEmotionVector,
+  formatEmotionAlpha,
+  formatEmotionVector,
+  parseEmotionVector,
+} from '../src/services/common/emotionTtsSettings';
+import { SETTINGS_COLUMNS } from '../src/db/listenSettingsRepo';
+import { buildListenSettingsRepairStatements } from '../src/db/migrations';
+import { DEFAULT_LISTEN_SETTINGS } from '../src/services/common/listenSettings.constants';
+import {
   clampTtsPrefetchCount,
   clampTtsSpeed,
   ensureListenSettingsDefaults,
@@ -46,6 +57,29 @@ test('预取句数规整与展示', () => {
   expect(formatTtsPrefetchCount(3)).toBe('3 句');
 });
 
+test('语气浓度、情感模式与八维向量规整', () => {
+  // 语气浓度：夹在 0~1，非法值回落默认 0.65
+  expect(clampEmotionAlpha(2)).toBe(1);
+  expect(clampEmotionAlpha(-1)).toBe(0);
+  expect(clampEmotionAlpha(Number.NaN)).toBe(0.65);
+  expect(formatEmotionAlpha(0.65)).toBe('0.65');
+  // 情感模式：只认 1 / 2 / 3
+  expect(clampEmotionMode(1)).toBe(1);
+  expect(clampEmotionMode(2)).toBe(2);
+  expect(clampEmotionMode(9)).toBe(3);
+  // 八维向量：固定 8 项、各维 0~1、缺失补 0；非数组回落默认 calm = 1
+  expect(clampEmotionVector([0.5, 2, -1])).toEqual([
+    0.5, 1, 0, 0, 0, 0, 0, 0,
+  ]);
+  expect(clampEmotionVector('x')).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+  // 读库文本解析与写库序列化
+  expect(parseEmotionVector('[0,0,0,0,0,0,0,1]')).toEqual([
+    0, 0, 0, 0, 0, 0, 0, 1,
+  ]);
+  expect(parseEmotionVector('bad')).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+  expect(formatEmotionVector([1, 0])).toBe('[1,0,0,0,0,0,0,0]');
+});
+
 test('听书设置加载、切换引擎、更新参数与默认值初始化', async () => {
   // 首次读库：映射单行记录，缺失字段回落默认值
   mockExecute.mockResolvedValueOnce({
@@ -57,6 +91,15 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
         clone_voice: 'e60043',
         clone_speed: 8,
         clone_prefetch_count: 4,
+        emotion_base_url: 'http://10.0.0.2:8999',
+        emotion_voice: 'malele_4',
+        emotion_speed: 12,
+        emotion_prefetch_count: 1,
+        emotion_alpha: 0.4,
+        emotion_mode: 2,
+        emotion_audio_prompt: 'malele_3',
+        emotion_vector: '[0.5,0,0,0,0,0,0,0.5]',
+        emotion_text: '平静地说',
       },
     ],
   });
@@ -68,6 +111,15 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     cloneVoice: 'e60043',
     cloneSpeed: 8,
     clonePrefetchCount: 4,
+    emotionBaseUrl: 'http://10.0.0.2:8999',
+    emotionVoice: 'malele_4',
+    emotionSpeed: 12,
+    emotionPrefetchCount: 1,
+    emotionAlpha: 0.4,
+    emotionMode: 2,
+    emotionAudioPrompt: 'malele_3',
+    emotionVector: [0.5, 0, 0, 0, 0, 0, 0, 0.5],
+    emotionText: '平静地说',
   };
   expect(getListenSettings()).toEqual(stored);
 
@@ -89,13 +141,25 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     'e60043',
     8,
     4,
+    'http://10.0.0.2:8999',
+    'malele_4',
+    12,
+    1,
+    0.4,
+    2,
+    'malele_3',
+    '[0.5,0,0,0,0,0,0,0.5]',
+    '平静地说',
   ]);
 
-  // 更新参数：合并字段后整行保存
+  // 更新参数：合并字段后整行保存；八维向量按 JSON 文本落库
   await updateListenSettings({
     systemSpeed: 10,
     cloneSpeed: 14,
     clonePrefetchCount: 3,
+    emotionAlpha: 0.8,
+    emotionMode: 3,
+    emotionVector: [1, 0.5, 0, 0, 0, 0, 0, 0],
   });
   expect(getListenSettings()).toEqual({
     ...stored,
@@ -103,6 +167,9 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     systemSpeed: 10,
     cloneSpeed: 14,
     clonePrefetchCount: 3,
+    emotionAlpha: 0.8,
+    emotionMode: 3,
+    emotionVector: [1, 0.5, 0, 0, 0, 0, 0, 0],
   });
   const [, updateParams] = mockExecute.mock.calls[2];
   expect(updateParams).toEqual([
@@ -113,6 +180,15 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     'e60043',
     14,
     3,
+    'http://10.0.0.2:8999',
+    'malele_4',
+    12,
+    1,
+    0.8,
+    3,
+    'malele_3',
+    '[1,0.5,0,0,0,0,0,0]',
+    '平静地说',
   ]);
 
   // 默认值初始化：INSERT OR IGNORE 写入默认行
@@ -127,5 +203,37 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     DEFAULT_LISTEN_SETTINGS.cloneVoice,
     DEFAULT_LISTEN_SETTINGS.cloneSpeed,
     DEFAULT_LISTEN_SETTINGS.clonePrefetchCount,
+    DEFAULT_LISTEN_SETTINGS.emotionBaseUrl,
+    DEFAULT_LISTEN_SETTINGS.emotionVoice,
+    DEFAULT_LISTEN_SETTINGS.emotionSpeed,
+    DEFAULT_LISTEN_SETTINGS.emotionPrefetchCount,
+    DEFAULT_LISTEN_SETTINGS.emotionAlpha,
+    DEFAULT_LISTEN_SETTINGS.emotionMode,
+    DEFAULT_LISTEN_SETTINGS.emotionAudioPrompt,
+    formatEmotionVector(DEFAULT_LISTEN_SETTINGS.emotionVector),
+    DEFAULT_LISTEN_SETTINGS.emotionText,
   ]);
+});
+
+test('listen_settings 结构自愈：补列清单与仓储列一一对应且只补缺失列', () => {
+  // 仓储列去掉主键 id 后，应与补列清单完全一致（顺序也一致）
+  const repoColumns = SETTINGS_COLUMNS.split(',')
+    .map(name => name.trim())
+    .filter(name => name !== 'id');
+  const allRepair = buildListenSettingsRepairStatements([]);
+  const repairColumns = allRepair.map(
+    sql => sql.split(' ADD COLUMN ')[1].split(' ')[0],
+  );
+  expect(repairColumns).toEqual(repoColumns);
+
+  // 已有全部列：不再补任何列
+  expect(buildListenSettingsRepairStatements(['id', ...repoColumns])).toEqual(
+    [],
+  );
+
+  // 只有部分列：只补缺的那几条
+  const partial = buildListenSettingsRepairStatements(['id', 'engine_id']);
+  expect(partial).toHaveLength(repoColumns.length - 1);
+  expect(partial[0]).toContain('ADD COLUMN system_speed');
+  expect(partial.join('\n')).not.toContain('ADD COLUMN engine_id');
 });

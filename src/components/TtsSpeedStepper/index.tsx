@@ -8,12 +8,14 @@
 import { Pressable, Text, View } from 'react-native';
 
 import {
-  TTS_SPEED_MAX,
-  TTS_SPEED_MIN,
-  TTS_SPEED_STEP,
   clampTtsSpeed,
   formatTtsSpeed,
 } from '../../services/common/listenSettings';
+import {
+  TTS_SPEED_MAX,
+  TTS_SPEED_MIN,
+  TTS_SPEED_STEP,
+} from '../../services/common/listenSettings.constants';
 import { styles } from './styles';
 
 /** 语速步进控件属性 */

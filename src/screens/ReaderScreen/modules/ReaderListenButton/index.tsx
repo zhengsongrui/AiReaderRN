@@ -9,10 +9,9 @@
 import { Pressable, Text, View } from 'react-native';
 
 import type { ReaderListenButtonProps } from '../../types/listen.types';
+import { FOOTER_BASE_HEIGHT } from '../ReaderFooter/footer.constants';
 import { styles } from './styles';
 
-/** 翻章栏总高（不含安全区）：paddingTop 12 + 按钮 44 + paddingBottom 12 */
-const FOOTER_HEIGHT = 68;
 /** 悬浮按钮组与翻章栏之间的间距 */
 const BUTTON_GAP = 12;
 
@@ -27,7 +26,7 @@ function ReaderListenButton({
     <View
       style={[
         styles.group,
-        { bottom: bottomInset + FOOTER_HEIGHT + BUTTON_GAP },
+        { bottom: bottomInset + FOOTER_BASE_HEIGHT + BUTTON_GAP },
       ]}
     >
       {/* 跟字开关：开启为橙黄高亮 + 深色字，关闭为普通深色底 + 灰字 */}

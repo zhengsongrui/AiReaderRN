@@ -23,7 +23,7 @@ import type {
   DrawerTabButtonProps,
   DrawerTabKey,
   ReaderDrawerProps,
-} from '../../types/catalog.types';
+} from '../../types/readerDrawer.types';
 import BookmarksTab from './BookmarksTab';
 import CatalogTab from './CatalogTab';
 import { styles } from './styles';
