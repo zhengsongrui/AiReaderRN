@@ -7,8 +7,10 @@
 
 import { StyleSheet } from 'react-native';
 
-/** 导入主按钮主色调（浅色页内作高亮主操作） */
-const ACCENT_COLOR = '#2E6BE6';
+import { BRAND_COLORS } from '../../theme/colors';
+
+/** 导入主按钮主色调：引用全局主题绿（浅色页内作高亮主操作） */
+const ACCENT_COLOR = BRAND_COLORS.PRIMARY;
 
 /** 根背景浅灰，卡片行区分底色 */
 const ROW_BACKGROUND = '#FFFFFF';

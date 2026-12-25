@@ -7,10 +7,11 @@
  */
 import type { ListenSettings } from '../../../../types/tts.types';
 import { clampTtsSpeed } from '../../../common/listenSettings';
+import type { LocalAudioRequest } from '../audioFetch';
 import type { TtsEngine } from '../types/ttsEngine.types';
 import {
   createLocalAudioEngine,
-  type LocalAudioRequest,
+  type LocalAudioEngineConfig,
 } from './localAudioEngine';
 
 /** 缓存键：包含全部影响合成结果的配置与文本 */
@@ -37,13 +38,19 @@ function buildRequest(
   return { method: 'GET', url: `${baseUrl}/api/tts?${query}` };
 }
 
+/**
+ * CloneTTS 引擎配置：播放缓存引擎与音频下载队列共用这一份协议定义。
+ * buildCacheKey 只用于播放缓存；下载文件名由 audioPaths 按章节 + 句序生成。
+ */
+export const CLONE_TTS_CONFIG: LocalAudioEngineConfig = {
+  cacheDir: 'tts',
+  extension: '.wav',
+  serviceName: 'CloneTTS',
+  buildCacheKey,
+  buildRequest,
+};
+
 /** 创建 CloneTTS 引擎实例；实例由 ttsClient 缓存，不重复创建 */
 export function createCloneTtsEngine(): TtsEngine {
-  return createLocalAudioEngine({
-    cacheDir: 'tts',
-    extension: '.wav',
-    serviceName: 'CloneTTS',
-    buildCacheKey,
-    buildRequest,
-  });
+  return createLocalAudioEngine(CLONE_TTS_CONFIG);
 }

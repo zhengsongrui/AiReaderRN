@@ -7,6 +7,8 @@
 
 import { StyleSheet } from 'react-native';
 
+import { BRAND_COLORS } from '../../../../theme/colors';
+
 export const styles = StyleSheet.create({
   // 全屏容器：卡片贴底，上方为遮罩区域
   container: {
@@ -44,7 +46,7 @@ export const styles = StyleSheet.create({
   },
   done: {
     fontSize: 14,
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
@@ -79,10 +81,10 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#D9D9D9',
   },
-  // 选中态：加粗蓝色描边；追加在动态背景之后，只覆盖边框
+  // 选中态：加粗主题绿描边；追加在动态背景之后，只覆盖边框
   swatchSelected: {
     borderWidth: 2,
-    borderColor: '#1668DC',
+    borderColor: BRAND_COLORS.PRIMARY,
   },
   // 选项组：字重档位靠右横排
   options: {
@@ -91,7 +93,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 8,
   },
-  // 选项按钮：小号描边按钮，选中态覆盖蓝边与浅蓝底
+  // 选项按钮：小号描边按钮，选中态覆盖绿边与浅绿底
   option: {
     paddingHorizontal: 12,
     paddingVertical: 5,
@@ -101,15 +103,15 @@ export const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   optionSelected: {
-    borderColor: '#1668DC',
-    backgroundColor: '#E8F3FF',
+    borderColor: BRAND_COLORS.BORDER,
+    backgroundColor: BRAND_COLORS.SOFT_BG,
   },
   optionText: {
     fontSize: 13,
     color: '#4E5969',
   },
   optionTextSelected: {
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
     fontWeight: '600',
   },
   // 档位控件：− 值 + 靠右排列

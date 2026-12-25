@@ -9,35 +9,33 @@
  *   当前句与下一句属于紧急请求，不参与排队且可插队立即下载。
  * - 当前句播放时预加载下一句并交由原生无缝接续，减少句间间隔。
  * - pause / resume 保留当前句播放进度，stop 同步作废朗读、取消在途下载并停止播放器。
+ * - 请求落盘与错误归一由共享层 audioFetch 负责，原生播放由共享层 ttsPlayerNative 负责。
  * - 错误码约定：cancelled 静默；network 表示服务不可用；engine 表示缓存或播放失败。
  */
-import { NativeModules } from 'react-native';
-import ReactNativeBlobUtil, { fs } from 'react-native-blob-util';
+import { fs } from 'react-native-blob-util';
 
 import type { ListenSettings } from '../../../../types/tts.types';
 import { getListenSettings } from '../../../common/listenSettings';
+import {
+  startAudioFetch,
+  type CancelableDownloadTask,
+  type LocalAudioRequest,
+} from '../audioFetch';
+import { createTtsError, isTtsError } from '../ttsErrors';
+import {
+  normalizePlaybackError,
+  pauseLocalPlayer,
+  requirePlayer,
+  resumeLocalPlayer,
+  stopLocalPlayer,
+  type TtsPlayerNativeModule,
+} from '../ttsPlayerNative';
 import type { TtsEngine } from '../types/ttsEngine.types';
-
-/** 原生本地播放模块调用签名，与 TtsPlayerModule.kt 的 @ReactMethod 一一对应 */
-type TtsPlayerNativeModule = {
-  playFile(path: string): Promise<void>;
-  /** 预加载下一句本地文件；老版本原生模块可能缺失，调用前需判断 */
-  preloadNext?(path: string): Promise<void>;
-  /** 暂停 / 继续当前本地播放；老版本原生模块可能缺失 */
-  pause?(): Promise<boolean>;
-  resume?(): Promise<boolean>;
-  stop(): Promise<void>;
-};
-
-/** 可取消的下载任务：只依赖 blob-util 返回任务的 cancel 方法 */
-type CancelableTask = {
-  cancel: (callback?: (reason?: unknown) => void) => Promise<void>;
-};
 
 /** 一次音频下载的共享状态 */
 type DownloadEntry = {
   /** 底层下载任务；开始请求后才赋值，供 stop 取消 */
-  task: CancelableTask | null;
+  task: CancelableDownloadTask | null;
   /** 是否已被 stop 取消 */
   cancelled: boolean;
   /** 是否紧急（当前句 / 下一句）：不参与预取排队，立即下载 */
@@ -46,18 +44,6 @@ type DownloadEntry = {
   holdsSlot: boolean;
   /** 下载并返回本地文件路径 */
   promise: Promise<string>;
-};
-
-/** 合成请求描述：由具体引擎按自身协议构造 */
-export type LocalAudioRequest = {
-  /** 请求方法：CloneTTS 为 GET，语气 TTS 为 POST */
-  method: 'GET' | 'POST';
-  /** 完整请求地址 */
-  url: string;
-  /** 请求头：POST 时用于声明 JSON 请求体 */
-  headers?: Record<string, string>;
-  /** 请求体：GET 不传，POST 传 JSON 字符串 */
-  body?: string;
 };
 
 /** 共享内核配置：不同引擎的全部差异点 */
@@ -86,25 +72,6 @@ const CLEANUP_EVERY = 10;
  */
 const pathOwners = new Map<string, DownloadEntry>();
 
-/** 构造带 code 字段的错误（与 TtsEngine 错误约定一致） */
-function createError(code: string, message: string): Error & { code: string } {
-  const error = new Error(message) as Error & { code: string };
-  error.code = code;
-  return error;
-}
-
-/** 是否为引擎自身约定的错误码 */
-function isTtsError(error: unknown): error is Error & { code: string } {
-  const code = (error as { code?: string } | null)?.code;
-  return code === 'cancelled' || code === 'network' || code === 'engine';
-}
-
-/** blob-util 取消下载时的错误识别（用于把取消归为静默的 cancelled） */
-function isCanceledFetchError(error: unknown): boolean {
-  const name = (error as { name?: string } | null)?.name;
-  return name === 'CanceledFetchError';
-}
-
 /** 删除文件；失败静默（缓存清理是尽力而为） */
 async function safeUnlink(path: string): Promise<void> {
   try {
@@ -126,38 +93,6 @@ function hashString(input: string): string {
   return `${first.toString(16).padStart(8, '0')}${second
     .toString(16)
     .padStart(8, '0')}`;
-}
-
-/** 运行时读取原生播放模块，便于重载与测试替换 */
-function getPlayerModule(): TtsPlayerNativeModule | null {
-  return (
-    (NativeModules as { TtsPlayer?: TtsPlayerNativeModule }).TtsPlayer ?? null
-  );
-}
-
-/** 取原生播放模块；缺失时给出重装提示 */
-function requirePlayer(): TtsPlayerNativeModule {
-  const player = getPlayerModule();
-  if (!player) {
-    throw createError(
-      'engine',
-      '未找到本地音频播放模块（TtsPlayer）。原生代码改动后需要重新安装 App：npx react-native run-android。',
-    );
-  }
-  return player;
-}
-
-/** 播放失败统一归一：cancelled 保持静默，其余归为 engine */
-function normalizePlaybackError(error: unknown): Error {
-  const code = (error as { code?: string } | null)?.code;
-  if (code === 'cancelled') {
-    return createError('cancelled', '朗读已取消');
-  }
-  const message =
-    error instanceof Error && error.message
-      ? error.message
-      : '本地音频播放失败';
-  return createError('engine', message);
 }
 
 /**
@@ -325,7 +260,8 @@ export function createLocalAudioEngine(
     pending.forEach(entry => {
       entry.cancelled = true;
       const task = entry.task;
-      if (task) {
+      // 测试桩可能没有 cancel：只有真实 blob-util 任务才需要取消
+      if (task && typeof task.cancel === 'function') {
         task.cancel().catch(() => {});
       }
     });
@@ -408,57 +344,29 @@ export function createLocalAudioEngine(
         }
         await ensureCacheDir();
         if (entry.cancelled) {
-          throw createError('cancelled', '朗读已取消');
+          throw createTtsError('cancelled', '朗读已取消');
         }
 
         // 预取按 FIFO 等待下载槽；当前句 / 下一句（urgent）直接放行
         await acquireSlot(entry);
         if (entry.cancelled) {
-          throw createError('cancelled', '朗读已取消');
+          throw createTtsError('cancelled', '朗读已取消');
         }
 
         // 开始下载前登记路径归属，供取消/失败时安全清理
         pathOwners.set(path, entry);
         const request = config.buildRequest(settings, text);
-        // GET 只传方法与地址；POST 额外带请求头与 JSON 请求体
-        const task =
-          request.body === undefined
-            ? ReactNativeBlobUtil.config({ path }).fetch(
-                request.method,
-                request.url,
-              )
-            : ReactNativeBlobUtil.config({ path }).fetch(
-                request.method,
-                request.url,
-                request.headers ?? {},
-                request.body,
-              );
-        entry.task = task;
-
-        let status = 0;
+        // 请求与落盘交给共享层：GET / POST、状态码校验与错误归一都在 audioFetch
+        const handle = startAudioFetch(request, path, config.serviceName);
+        entry.task = handle.task;
         try {
-          const response = await task;
-          status = response.respInfo?.status ?? 0;
+          await handle.promise;
         } catch (error) {
           await cleanupFailedDownload(path, entry);
-          if (entry.cancelled || isCanceledFetchError(error)) {
-            throw createError('cancelled', '朗读已取消');
-          }
-          throw createError(
-            'network',
-            `无法连接 ${config.serviceName} 服务，请检查服务地址与网络`,
-          );
-        }
-
-        if (status < 200 || status >= 300) {
-          await cleanupFailedDownload(path, entry);
           if (entry.cancelled) {
-            throw createError('cancelled', '朗读已取消');
+            throw createTtsError('cancelled', '朗读已取消');
           }
-          throw createError(
-            'network',
-            `${config.serviceName} 服务返回错误（HTTP ${status}）`,
-          );
+          throw error;
         }
 
         // 下载成功：清除归属标记并登记就绪路径，文件留给缓存命中使用
@@ -472,7 +380,7 @@ export function createLocalAudioEngine(
         if (isTtsError(error)) {
           throw error;
         }
-        throw createError('engine', `${config.serviceName} 音频缓存失败`);
+        throw createTtsError('engine', `${config.serviceName} 音频缓存失败`);
       } finally {
         // 无论成功失败都要释放下载槽，让队首预取项继续
         releaseSlot(entry);
@@ -501,7 +409,7 @@ export function createLocalAudioEngine(
       // 当前句优先：不等预取队列，命中排队项时插队
       const path = await ensureFile(text, true);
       if (token !== speakToken) {
-        throw createError('cancelled', '朗读已取消');
+        throw createTtsError('cancelled', '朗读已取消');
       }
       const player = requirePlayer();
       try {
@@ -526,45 +434,21 @@ export function createLocalAudioEngine(
       ensureFile(text).catch(() => {});
     },
 
-    // 暂停当前句：保留原生播放器与进度，返回是否成功
+    // 暂停当前句：保留播放器与进度，原生层不可用时返回 false
     async pause() {
-      const player = getPlayerModule();
-      if (!player?.pause) {
-        return false;
-      }
-      try {
-        return await player.pause();
-      } catch {
-        return false;
-      }
+      return pauseLocalPlayer();
     },
 
-    // 继续当前句：从暂停位置继续播放，返回是否成功
+    // 继续当前句：从暂停位置继续播放，原生层不可用时返回 false
     async resume() {
-      const player = getPlayerModule();
-      if (!player?.resume) {
-        return false;
-      }
-      try {
-        return await player.resume();
-      } catch {
-        return false;
-      }
+      return resumeLocalPlayer();
     },
 
-    // 停止：同步作废朗读与在途下载，再停原生播放器
+    // 停止：同步作废朗读与在途下载，再停原生播放器（失败静默）
     async stop() {
       speakToken += 1;
       cancelPendingDownloads();
-      const player = getPlayerModule();
-      if (!player) {
-        return;
-      }
-      try {
-        await player.stop();
-      } catch {
-        // 忽略：停止是尽力而为
-      }
+      await stopLocalPlayer();
     },
   };
 }

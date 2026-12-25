@@ -7,6 +7,8 @@
 
 import { StyleSheet } from 'react-native';
 
+import { BRAND_COLORS } from '../../../../theme/colors';
+
 /** 卡片行样式集合：布局、封面占位、文本层级与右侧省略标识 */
 export const styles = StyleSheet.create({
   // 卡片行：横排布局，条目间视觉留白由列表分隔配置控制
@@ -21,16 +23,16 @@ export const styles = StyleSheet.create({
     width: 52,
     height: 68,
     borderRadius: 6,
-    backgroundColor: '#D8E3EF',
+    backgroundColor: BRAND_COLORS.COVER_BG,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  // 封面占位首字：深色字号适中，仅为视觉示意非封面图
+  // 封面占位首字：主题绿深字，仅为视觉示意非封面图
   coverText: {
     fontSize: 22,
     fontWeight: '600',
-    color: '#3B5B7A',
+    color: BRAND_COLORS.PRIMARY_TEXT,
   },
   // 中部文本区：占满标题与大小两行，右侧留给"···"
   info: {
@@ -61,7 +63,7 @@ export const styles = StyleSheet.create({
   progressFill: {
     height: 2,
     borderRadius: 1,
-    backgroundColor: '#3B5B7A',
+    backgroundColor: BRAND_COLORS.PRIMARY,
   },
   // 右侧"···"按钮：只做点击热区，视觉仍由内部文本承担
   moreButton: {

@@ -30,6 +30,8 @@ jest.mock('react-native-blob-util', () => {
       mkdir: jest.fn(async () => undefined),
       ls: jest.fn(async () => []),
       cp: jest.fn(async () => undefined),
+      // 音频下载成功后把 .part 重命名为正式文件
+      mv: jest.fn(async () => undefined),
       unlink: jest.fn(async () => undefined),
       // 派生正文写入用：先清空再顺序追加
       writeFile: jest.fn(async () => 0),

@@ -11,7 +11,11 @@ import {
   loadListenSettingsRecord,
   saveListenSettingsRecord,
 } from '../../db/listenSettingsRepo';
-import type { ListenSettings, TtsEngineId } from '../../types/tts.types';
+import type {
+  AudioSourceEngineId,
+  ListenSettings,
+  TtsEngineId,
+} from '../../types/tts.types';
 import {
   DEFAULT_LISTEN_SETTINGS,
   TTS_PREFETCH_DEFAULT,
@@ -53,6 +57,14 @@ export function formatTtsPrefetchCount(count: number): string {
 }
 
 /**
+ * 引擎是否支持语速调节：音频播放直接播放已合成文件，语速不可调。
+ * 设置页与暂停弹窗共用这一处判断，避免各写一份 engineId 比较。
+ */
+export function supportsTtsSpeed(engineId: TtsEngineId): boolean {
+  return engineId !== 'audiofile';
+}
+
+/**
  * 读取指定引擎的语速档位；不传 engineId 时取当前引擎。
  * 各引擎语速分别持久化，这里统一字段映射，避免调用方各写一份分支。
  */
@@ -65,6 +77,10 @@ export function getEngineSpeed(
   }
   if (engineId === 'clonetts') {
     return settings.cloneSpeed;
+  }
+  // 音频播放没有语速参数：返回默认档位，界面也不显示语速步进
+  if (engineId === 'audiofile') {
+    return TTS_SPEED_DEFAULT;
   }
   return settings.emotionSpeed;
 }
@@ -79,6 +95,10 @@ export function engineSpeedPatch(
   }
   if (engineId === 'clonetts') {
     return { cloneSpeed: speed };
+  }
+  // 音频播放不可调语速：返回空补丁，调用后设置保持不变
+  if (engineId === 'audiofile') {
+    return {};
   }
   return { emotionSpeed: speed };
 }
@@ -194,4 +214,12 @@ export function updateListenSettings(
   state = { ...state, ...patch };
   emit();
   return persist(state);
+}
+
+/** 切换音频下载使用的合成引擎：只影响之后的下载与重新生成 */
+export function setDownloadEngine(engineId: AudioSourceEngineId): Promise<void> {
+  if (state.downloadEngineId === engineId) {
+    return Promise.resolve();
+  }
+  return updateListenSettings({ downloadEngineId: engineId });
 }

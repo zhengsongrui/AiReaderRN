@@ -43,7 +43,7 @@ type ColorRowProps = {
   onSelect: (color: string) => void;
 };
 
-/** 色板行：标题 + 一排圆形色块，选中项加蓝色描边 */
+/** 色板行：标题 + 一排圆形色块，选中项加主题绿描边 */
 function ColorRow({ label, colors, value, onSelect }: ColorRowProps) {
   return (
     <View style={styles.row}>

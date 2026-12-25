@@ -173,6 +173,11 @@ function ListenSettingsTab() {
             onPreview={handlePreview}
           />
         )}
+        {settings.engineId === 'audiofile' && (
+          <Text style={styles.hint}>
+            直接播放音频下载页保存的文件，不支持语速与音色调整；当前句没有对应文件时会提示到「音频下载」页下载。
+          </Text>
+        )}
       </View>
     </ScrollView>
   );

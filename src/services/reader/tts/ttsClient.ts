@@ -8,7 +8,7 @@ import { formatEmotionVector } from '../../common/emotionTtsSettings';
 import { getListenSettings } from '../../common/listenSettings';
 import type { TtsEngineId } from '../../../types/tts.types';
 import { createTtsEngine } from './engines';
-import type { TtsEngine } from './types/ttsEngine.types';
+import type { TtsEngine, TtsSpeakContext } from './types/ttsEngine.types';
 
 /** 当前引擎实例：懒创建；null 表示尚未创建 */
 let engine: TtsEngine | null = null;
@@ -74,10 +74,14 @@ function getEngine(): TtsEngine {
   return engine;
 }
 
-/** 朗读一句：内部串好 prepare + speak，读完 resolve；失败或被打断时 reject */
+/**
+ * 朗读一句：内部串好 prepare + speak，读完 resolve；失败或被打断时 reject。
+ * context 为当前句定位，只有「音频播放」引擎需要它来定位已下载文件。
+ */
 export async function speakText(
   text: string,
   nextText?: string,
+  context?: TtsSpeakContext,
 ): Promise<void> {
   // 新朗读开始：旧的暂停续播状态一律作废
   pauseSeq += 1;
@@ -89,7 +93,7 @@ export async function speakText(
   if (myGeneration !== generation) {
     throw createCancelledError();
   }
-  await current.speak(text, nextText);
+  await current.speak(text, nextText, context);
 }
 
 /** 预热当前引擎：提前初始化系统 TTS；失败静默，真正朗读时会再次尝试 */

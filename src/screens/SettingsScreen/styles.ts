@@ -6,6 +6,8 @@
 
 import { StyleSheet } from 'react-native';
 
+import { BRAND_COLORS } from '../../theme/colors';
+
 export const styles = StyleSheet.create({
   // 页面根容器：浅灰底，与书架页一致
   screen: {
@@ -47,7 +49,7 @@ export const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#E5E6EB',
   },
-  // tab 项：底部留透明细边，激活时换成蓝色指示条
+  // tab 项：底部留透明细边，激活时换成主题绿指示条
   tab: {
     paddingVertical: 10,
     marginRight: 24,
@@ -55,14 +57,14 @@ export const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   tabActive: {
-    borderBottomColor: '#1668DC',
+    borderBottomColor: BRAND_COLORS.PRIMARY,
   },
   tabText: {
     fontSize: 15,
     color: '#4E5969',
   },
   tabTextActive: {
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
     fontWeight: '600',
   },
   // tab 内容区：占满剩余高度

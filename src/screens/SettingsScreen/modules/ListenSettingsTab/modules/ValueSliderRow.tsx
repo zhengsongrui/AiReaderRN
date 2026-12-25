@@ -3,7 +3,7 @@
  *
  * - 手势由原生滑块 `@callstack/slider`（React Native 0.87 对应 v6）处理，不会被外层 ScrollView 抢走触摸。
  * - 外观用库的 `thumb` / `track` 自绘：Material 3 默认拇指是主题色竖条、轨道 16dp 粗且带末端圆点，
- *   这里统一换成"细灰槽 + 蓝色进度 + 蓝色圆点"，与设置页其他控件风格一致。
+ *   这里统一换成"细灰槽 + 主题绿进度 + 主题绿圆点"，与设置页其他控件风格一致。
  * - 取值范围固定 0~1；拖动中只更新展示草稿值，松手（onSlidingComplete）时才提交一次，避免频繁写库。
  */
 
@@ -43,7 +43,7 @@ function snap(value: number, step: number): number {
 const TrackProgressContext = createContext(0);
 
 /**
- * 自绘拇指：16x16 蓝色圆点，替换 Material 3 的主题色竖条拇指。
+ * 自绘拇指：16x16 主题绿圆点，替换 Material 3 的主题色竖条拇指。
  * 位置由原生滑块按当前值定位，这里不需要读任何 props。
  */
 function SliderThumb(_: ThumbProps) {
@@ -51,7 +51,7 @@ function SliderThumb(_: ThumbProps) {
 }
 
 /**
- * 自绘轨道：细灰槽 + 按当前值铺满的蓝色进度。
+ * 自绘轨道：细灰槽 + 按当前值铺满的主题绿进度。
  * 宽度由原生滑块拉伸到整条轨道，所以这里不写宽度。
  */
 function SliderTrack(_: TrackProps) {

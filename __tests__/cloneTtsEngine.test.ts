@@ -44,6 +44,7 @@ const SETTINGS: ListenSettings = {
   emotionAudioPrompt: '',
   emotionVector: [0, 0, 0, 0, 0, 0, 0, 1],
   emotionText: '',
+  downloadEngineId: 'clonetts',
 };
 
 /** 原生播放模块桩 */

@@ -14,8 +14,8 @@
 
 - 形态：React Native 0.87.1 + React 19 + TypeScript，Android 端本地 TXT 小说阅读与听书应用。
 - 核心依赖：`@op-engineering/op-sqlite`（数据库）、`react-native-blob-util`（文件与下载）、`@react-native-documents/picker`（选文件）、`@react-navigation/native-stack`（路由）、`@callstack/slider`（滑块）、`react-native-svg`（图标）。
-- 应用入口：[`App.tsx`](../App.tsx:28)，根栈只有 `Shelf` / `Reader` / `Settings` 三页，路由参数见 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:12)。
-- 启动初始化：[`appInit.ts`](../src/services/common/appInit.ts:20) → [`getDb()`](../src/db/index.ts:23)（打开数据库并迁移）→ [`ensureReaderSettings()`](../src/db/readerSettingsRepo.ts:93) → [`ensureListenSettingsDefaults()`](../src/services/common/listenSettings.ts:176) + [`loadListenSettings()`](../src/services/common/listenSettings.ts:149)。初始化幂等，失败不缓存。
+- 应用入口：[`App.tsx`](../App.tsx:28)，根栈有 `Shelf` / `Reader` / `Settings` / `AudioManager` 四页，路由参数见 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:12)。
+- 启动初始化：[`appInit.ts`](../src/services/common/appInit.ts:20) → [`getDb()`](../src/db/index.ts:23)（打开数据库并迁移）→ [`ensureReaderSettings()`](../src/db/readerSettingsRepo.ts:93) → [`ensureListenSettingsDefaults()`](../src/services/common/listenSettings.ts) + [`loadListenSettings()`](../src/services/common/listenSettings.ts) → [`clearPlaybackCaches()`](../src/services/reader/tts/playbackCache.ts)（清空播放缓存目录，下载音频不受影响）。初始化幂等，失败不缓存。
 - 平台边界：系统 TTS 与本地音频播放的原生模块只在 Android 实现；iOS 工程目录存在，但没有对应 TTS/播放器原生实现。
 - 常用命令：
   ```bash
@@ -38,8 +38,8 @@ AiReaderRN/
 │   ├── MainApplication.kt          # 注册 TtsPackage
 │   └── tts/                        # TtsModule / TtsPlayerModule / TtsPackage
 └── src/
-    ├── assets/icons/               # svg 图标资源
-    ├── components/                 # 跨页面共用展示组件
+    ├── assets/icons/               # svg 图标资源（play / pause / download / delete / expand / reload / settings；不写死 fill）
+    ├── components/                 # 跨页面共用展示组件（ActionIcon / SettingIcon / TtsSpeedStepper）
     ├── db/                         # SQLite 连接、迁移与各业务仓储
     │   └── types/                  # 数据库内部类型
     ├── hooks/                      # 跨页面共用 Hook
@@ -47,8 +47,11 @@ AiReaderRN/
     ├── screens/                    # 页面：仅放页面装配、页面专属 Hook/组件/类型
     │   ├── ShelfScreen/            # 书架页
     │   ├── ReaderScreen/           # 阅读页
-    │   └── SettingsScreen/         # 设置页
+    │   ├── SettingsScreen/         # 设置页：听书设置 + 缓存管理 tab
+    │   └── AudioManagerScreen/     # 音频管理页：章节 / 句子下载与队列控制
+    ├── theme/                      # 全局主题配色：colors.ts 导出 BRAND_COLORS（绿白主题）
     ├── services/                   # 不依赖 React 的业务逻辑，按使用场景归档
+    │   ├── audio/                  # 音频下载：路径、下载队列、音频库（下载 / 删除 / 试听）
     │   ├── common/                 # 多场景共用：书键、解析状态、设置、流式解析
     │   ├── reader/                 # 阅读页：排版、锚点、书签、外观、听书与 TTS
     │   ├── settings/               # 设置页：音色缓存与音色响应解析
@@ -61,6 +64,7 @@ AiReaderRN/
 - `src/screens/<页面>/hooks/`：只服务该页面的 Hook；`src/hooks/` 只放两个及以上页面共用的 Hook。
 - `src/screens/<页面>/modules/`：页面内部组件，每个组件独立目录并与 `styles.ts` 成对；模块内部共享 TSX 放该模块的 `modules/`，共享 TS 放该模块的 `common/`。
 - `src/services/<场景>/`：纯 JS 业务逻辑按实际使用场景归档；被两个及以上场景共用的放 `src/services/common/`；不提前建空目录。
+- `src/theme/`：全局主题配色，[`colors.ts`](../src/theme/colors.ts:1) 导出的 `BRAND_COLORS` 是主题绿唯一来源；页面样式与常量引用 token，不写死品牌色十六进制值。
 - `src/types/*.types.ts`：只放跨业务类型；页面专属类型放页面 `types/`，业务内部类型放业务目录的 `types/`。
 - 常量统一使用 `.constants.ts` 后缀，如 [`footer.constants.ts`](../src/screens/ReaderScreen/modules/ReaderFooter/footer.constants.ts:1)、[`readerStyle.constants.ts`](../src/services/reader/readerStyle.constants.ts:1)、[`listenSettings.constants.ts`](../src/services/common/listenSettings.constants.ts:1)。
 
@@ -71,7 +75,7 @@ AiReaderRN/
 - 页面入口：[`ShelfScreen`](../src/screens/ShelfScreen/index.tsx:25)；数据与操作：[`useShelfBooks`](../src/screens/ShelfScreen/hooks/useShelfBooks.ts:26)。
 - 扫描：[`listShelfBooks()`](../src/services/shelf/shelfScanner.ts:15) 只扫描应用私有目录 `DocumentDir/books/` 第一层的 `.txt`；条目 `id` 是绝对路径，`name` 去掉后缀，大小由 [`formatFileSize()`](../src/services/shelf/formatFileSize.ts:8) 格式化。
 - 导入：[`importBookFromPicker()`](../src/services/shelf/bookImporter.ts:16) → [`pickTxtFile()`](../src/services/shelf/txtPicker.ts:16) 选择 TXT → 校验扩展名 → [`getTargetPath()`](../src/services/shelf/booksDir.ts:21) 生成不冲突文件名 → 复制到 `books/` → 启动解析并重新扫描。用户取消返回 `null`。
-- 删除：[`deleteBook()`](../src/services/shelf/bookRemover.ts:15) 删除原书、派生正文与解析记录；页面再调用 [`clearBookParse()`](../src/services/common/bookParseStore.ts:158) 清理内存状态并重新扫描。
+- 删除：[`deleteBook()`](../src/services/shelf/bookRemover.ts:15) 删除原书、派生正文、解析记录与已下载音频（[`deleteBookAudio()`](../src/services/audio/audioLibrary.ts)）；页面再调用 [`clearBookParse()`](../src/services/common/bookParseStore.ts:158) 清理内存状态并重新扫描。
 - 打开阅读：[`ShelfScreen.handleOpen`](../src/screens/ShelfScreen/index.tsx:39) 先 [`startBookParse()`](../src/services/common/bookParseStore.ts:176)，再跳转 `Reader`。
 - 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:22)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中“自动精校 / AI 精校”当前只关闭菜单，未实现。
 - 测试相关：[`bookRemover.test.ts`](../__tests__/bookRemover.test.ts)。
@@ -150,7 +154,9 @@ AiReaderRN/
 - 预取：窗口与下一章等待在 [`listenPrefetch.ts`](../src/services/reader/listen/listenPrefetch.ts:183)，通过 `getEnginePrefetchCount(settings)` 取当前引擎预取句数；[`resolveNextChapter`](../src/services/reader/listen/listenPrefetch.ts:59) 负责跳过空章、等待解析封章；通过 `isSessionActive` 回调保持停止/暂停后旧任务立即失效。
 - UI 绑定：[`useListenMode`](../src/screens/ReaderScreen/hooks/useListenMode.ts:38) 用 `useSyncExternalStore` 订阅播放器，只有“播放章起点 === 当前显示章起点”时返回 `speakingSentence` 供高亮，其余情况不显示跨章高亮；错误订阅后弹 `Alert`，离开阅读页自动 `stopListen`。
 - 视窗跟随：[`useListenViewFollow`](../src/screens/ReaderScreen/hooks/useListenViewFollow.ts:22)。跟字开关默认开启且只在页面内存中；同章在播放段变化时滚到段顶（同一段不重复滚动），跨章通过 `onSwitchChapter` 自动切换显示章；跟随滚动加锁，期间视窗回调不写阅读进度。
-- 相关组件：[`ReaderListenButton`](../src/screens/ReaderScreen/modules/ReaderListenButton/index.tsx:19)（跟字开关 + 暂停按钮）、[`ReaderListenSheet`](../src/screens/ReaderScreen/modules/ReaderListenSheet/index.tsx:19)（暂停后设置栏、语速/引擎切换与停止听书）。
+- 相关组件：[`ReaderListenButton`](../src/screens/ReaderScreen/modules/ReaderListenButton/index.tsx:19)（跟字开关 + 暂停按钮）、[`ReaderListenSheet`](../src/screens/ReaderScreen/modules/ReaderListenSheet/index.tsx:19)（暂停后设置栏、语速/引擎切换与停止听书；[`supportsTtsSpeed`](../src/services/common/listenSettings.ts) 为 false 时隐藏语速步进改为提示）。
+- 句子上下文：`speakText(text, nextText, context)` 会带上 `{ bookKey, chapterStart, sentenceIndex }`（[`TtsSpeakContext`](../src/services/reader/tts/types/ttsEngine.types.ts)），供「音频播放」引擎定位已下载文件；其他引擎忽略。
+- 错误通知：`subscribeListenError` 回调参数为 `{ code?, message, book }`；[`useListenMode`](../src/screens/ReaderScreen/hooks/useListenMode.ts) 收到 `code === 'missing'` 时弹窗提供「去下载」跳转 `AudioManager`。
 - 测试相关：[`listenPlayer.test.ts`](../__tests__/listenPlayer.test.ts)。
 
 ### 3.8 TTS 统一架构与三个引擎
@@ -167,15 +173,20 @@ AiReaderRN/
   - [`TtsModule.kt`](../android/app/src/main/java/com/aireaderrn/tts/TtsModule.kt:28)：`init` 初始化中文 TTS，`speak` 一次一句并支持 `queued` 预排下一句，`onDone` resolve，`stop` 以 `cancelled` 结算。
   - [`TtsPackage.kt`](../android/app/src/main/java/com/aireaderrn/tts/TtsPackage.kt:15) 注册 `TtsModule` 与 `TtsPlayerModule`，在 [`MainApplication.kt`](../android/app/src/main/java/com/aireaderrn/MainApplication.kt:21) 手动 `add(TtsPackage())`。
   - 原生模块约定：使用普通 `ReactPackage` + `ReactContextBaseJavaModule`，不走 codegen/TurboModule；实测 RN 0.87 bridgeless 下 app 自带的 TurboModule 规格在 JS 侧取不到句柄。修改 Kotlin 后必须重新安装 App，Metro 热更新不会更新原生代码。
+- 共享层（播放缓存与下载队列共用）：
+  - [`audioFetch.ts`](../src/services/reader/tts/audioFetch.ts)：`startAudioFetch(request, destPath, serviceName)` 发起 GET / POST 并落盘，统一把状态码非 2xx / 网络失败 / `CanceledFetchError` 归一为 `network` / `cancelled`；`LocalAudioRequest` 类型也定义在这里。
+  - [`ttsPlayerNative.ts`](../src/services/reader/tts/ttsPlayerNative.ts)：原生 `TtsPlayer` 模块访问与错误归一（`requirePlayer` / `playLocalAudioFile` / `pauseLocalPlayer` / `resumeLocalPlayer` / `stopLocalPlayer` / `normalizePlaybackError`）。
+  - [`ttsErrors.ts`](../src/services/reader/tts/ttsErrors.ts)：`createTtsError` / `isTtsError` / `isCanceledFetchError`。
 - 本地音频共享内核：[`localAudioEngine.ts`](../src/services/reader/tts/engines/localAudioEngine.ts:167)。CloneTTS 与语气 TTS 都复用：
   - 文件缓存：`CacheDir/<cacheDir>/<双哈希缓存键><扩展名>`，不同引擎使用独立缓存子目录；同缓存键并发请求共享一次下载；配置变化通过缓存键生成新文件，避免误用旧音频。
   - 预取队列：`prefetch` 只下载不发声；普通预取严格 FIFO 串行（同一时刻一个请求），当前句/下一句属于紧急请求，可直接插队；`stop` 取消在途下载并清空队列。
   - 缓存上限：`MAX_CACHE_FILES = 30`，每成功下载 10 次触发一次旧文件清理。
   - 播放：调用 `NativeModules.TtsPlayer` 的 `playFile / preloadNext / pause / resume / stop`；当前句播放时把下一句文本交给引擎预加载，铺平句间间隔。
   - [`TtsPlayerModule.kt`](../android/app/src/main/java/com/aireaderrn/tts/TtsPlayerModule.kt:22) 使用 `MediaPlayer` 实现播放、下一句预加载与暂停/恢复/停止。
-- CloneTTS 适配：[`cloneTtsEngine.ts`](../src/services/reader/tts/engines/cloneTtsEngine.ts:41) 只提供差异配置：`GET {baseUrl}/api/tts?text=&speed=[&voice=]`，音频 `.wav`，缓存键为 `baseUrl|voice|speed|text`；默认音色不传 `voice`。
-- 语气 TTS 适配：[`emotionTtsEngine.ts`](../src/services/reader/tts/engines/emotionTtsEngine.ts:106) 只提供差异配置：`POST {baseUrl}/emotion-tts` JSON，音频 `.mp3`；语速档位 `10 = 1.0x` 换算为倍率；情感模式 1/2/3 互斥下发 `emoAudioPrompt / emoVector / emoText` 中当前字段；[`buildEmotionRequestPayload()`](../src/services/reader/tts/engines/emotionTtsEngine.ts:59) 导出供单测断言。协议细节见 [`语气TTS接口文档.md`](../docs/语气TTS接口文档.md:1)。
-- 测试相关：[`ttsClient.test.ts`](../__tests__/ttsClient.test.ts)、[`cloneTtsEngine.test.ts`](../__tests__/cloneTtsEngine.test.ts)、[`emotionTtsEngine.test.ts`](../__tests__/emotionTtsEngine.test.ts)。
+- CloneTTS 适配：[`cloneTtsEngine.ts`](../src/services/reader/tts/engines/cloneTtsEngine.ts:41) 只提供差异配置（导出 `CLONE_TTS_CONFIG`）：`GET {baseUrl}/api/tts?text=&speed=[&voice=]`，音频 `.wav`，缓存键为 `baseUrl|voice|speed|text`；默认音色不传 `voice`。
+- 语气 TTS 适配：[`emotionTtsEngine.ts`](../src/services/reader/tts/engines/emotionTtsEngine.ts:106) 只提供差异配置（导出 `EMOTION_TTS_CONFIG`）：`POST {baseUrl}/emotion-tts` JSON，音频 `.mp3`；语速档位 `10 = 1.0x` 换算为倍率；情感模式 1/2/3 互斥下发 `emoAudioPrompt / emoVector / emoText` 中当前字段；[`buildEmotionRequestPayload()`](../src/services/reader/tts/engines/emotionTtsEngine.ts:59) 导出供单测断言。协议细节见 [`语气TTS接口文档.md`](../docs/语气TTS接口文档.md:1)。
+- 引擎工厂：[`engines/index.ts`](../src/services/reader/tts/engines/index.ts:14) 的 `createTtsEngine` 增加 `'audiofile'` 分支；同时导出 `getAudioSourceConfig(engineId)`（下载队列取同一份在线引擎配置）与 `PLAYBACK_CACHE_DIRS`（播放缓存目录名，由引擎配置派生）。
+- 测试相关：[`ttsClient.test.ts`](../__tests__/ttsClient.test.ts)、[`cloneTtsEngine.test.ts`](../__tests__/cloneTtsEngine.test.ts)、[`emotionTtsEngine.test.ts`](../__tests__/emotionTtsEngine.test.ts)、[`audioFetch.test.ts`](../__tests__/audioFetch.test.ts)、[`ttsPlayerNative.test.ts`](../__tests__/ttsPlayerNative.test.ts)。
 
 ### 3.9 听书设置、音色列表与设置页
 
@@ -188,12 +199,36 @@ AiReaderRN/
   - 语气 TTS 表单：[`EmotionTtsForm.tsx`](../src/screens/SettingsScreen/modules/ListenSettingsTab/emotiontts/EmotionTtsForm.tsx:63)，读取 `GET {baseUrl}/voices`，音色解析 [`parseEmotionTtsVoices`](../src/services/settings/ttsVoiceParsers.ts:32)，模式选项与维度标签在 [`emotionTts.constants.ts`](../src/screens/SettingsScreen/modules/ListenSettingsTab/emotiontts/emotionTts.constants.ts:10)。
   - 共享 Hook：[`useVoiceList`](../src/screens/SettingsScreen/modules/ListenSettingsTab/common/useVoiceList.ts:36) 管理加载/就绪/错误状态，复用 [`ttsVoiceCache.ts`](../src/services/settings/ttsVoiceCache.ts:32) 的内存缓存与在途请求去重。
   - 共享组件：`ListenSettingsTab/modules/` 下的 `PreviewButton`、`StepperRow`、`ValueSliderRow`、`VoiceField`、`VoicePicker`；样式统一在 `ListenSettingsTab/styles.ts`。
-- 相关类型：[`tts.types.ts`](../src/types/tts.types.ts:13)（`TtsEngineId`、`ListenSettings`）、[`cloneTts.types.ts`](../src/types/cloneTts.types.ts:8)、[`emotionTts.types.ts`](../src/types/emotionTts.types.ts:8)。
+- 下载引擎与语速判断：[`listenSettings.constants.ts`](../src/services/common/listenSettings.constants.ts) 的 `DOWNLOAD_ENGINE_OPTIONS` 由 `TTS_ENGINE_OPTIONS` 过滤派生（白名单 `AUDIO_SOURCE_ENGINE_IDS`）；`supportsTtsSpeed(engineId)`（[`listenSettings.ts`](../src/services/common/listenSettings.ts)）统一判断语速是否可调；`setDownloadEngine()` 复用 `updateListenSettings` 持久化 `downloadEngineId`。
+- 相关类型：[`tts.types.ts`](../src/types/tts.types.ts:13)（`TtsEngineId`、`AudioSourceEngineId`、`ListenSettings`）、[`cloneTts.types.ts`](../src/types/cloneTts.types.ts:8)、[`emotionTts.types.ts`](../src/types/emotionTts.types.ts:8)、[`audio.types.ts`](../src/types/audio.types.ts)。
 - 测试相关：[`listenSettings.test.ts`](../__tests__/listenSettings.test.ts)、[`ttsVoiceCache.test.ts`](../__tests__/ttsVoiceCache.test.ts)。
+
+### 3.10 音频下载、音频库与音频播放
+
+- 下载目录与文件名：[`audioPaths.ts`](../src/services/audio/audioPaths.ts)。下载音频放在 `DocumentDir/audio/{bookKey}/`，与播放缓存 `CacheDir/tts`、`CacheDir/tts-emotion` 不相交；文件名统一为 `{章节起点}_{句序号}{扩展名}`（`buildAudioFileName` / `buildAudioFilePath`），下载中的临时文件为 `{章节起点}_{句序号}.part`；`removeBookAudioDir` 递归删除本书目录。
+- 下载请求复用：[`getAudioSourceConfig()`](../src/services/reader/tts/engines/index.ts) 返回 `CLONE_TTS_CONFIG` / `EMOTION_TTS_CONFIG`，下载队列与播放缓存引擎使用同一份协议、参数换算与请求构造。
+- 下载队列：[`audioDownloadQueue.ts`](../src/services/audio/audioDownloadQueue.ts) 是模块级单例（`subscribeAudioQueue` / `getAudioQueueSnapshot` 供 `useSyncExternalStore`）。对外操作：`enqueueChapter`、`enqueueSentences(..., { force })`、`pauseAll`、`resumeAll`、`abortAll`、`retryFailed`、`retrySentence`、`resumeSentence`、`cancelSentenceTask`、`cancelChapterTasks`、`cancelBookTasks`。
+  - 串行：同一时刻只跑一个请求；任务身份 `{ bookId, chapterStart, sentenceIndex }`，`bookKey` 由 `getBookKey` 现算，句文本入队时取自 `loadChapterLayout` + `getSentenceText`。
+  - 写入顺序：写 `.part` → `fs.mv` 重命名（扩展名变化时删旧扩展名文件）→ `upsertAudioDownload`；失败与取消只清 `.part`。
+  - 状态只在内存：`queued / downloading / paused / failed`；全部暂停作废在途尝试（`attempt` 递增）并转 `paused`；终止下载清空队列并清理 `.part`，已下载文件保留；下载完成移除队列项并递增 `revision`。
+  - 进度：任务支持 `progress` 回调时更新 `progress`（0~1）；章节进度由页面按已下载记录数 / 章节总句数展示。
+- 音频库：[`audioLibrary.ts`](../src/services/audio/audioLibrary.ts)。`loadBookAudioOverview`（已下载记录与占用）、`countChapterSentences`（复用 `loadChapterLayout` + `countSentences`）、`deleteSentenceAudio` / `deleteChapterAudio` / `deleteBookAudio` / `clearAllAudio`（先删文件再删记录并取消对应队列任务）、`previewSentenceAudio` / `stopAudioPreview`（直接用 `ttsPlayerNative`）。
+- 播放缓存自动清理：[`playbackCache.ts`](../src/services/reader/tts/playbackCache.ts) 的 `clearPlaybackCaches()` 在 `appInit` 启动时调用，目录取自 `PLAYBACK_CACHE_DIRS`；运行期仍保留 `localAudioEngine` 的 30 个文件上限滚动清理。
+- 音频播放引擎：[`audioFileEngine.ts`](../src/services/reader/tts/engines/audioFileEngine.ts)。按 `TtsSpeakContext` 查 `audio_downloads` → 校验文件存在 → `playLocalAudioFile`；缺记录 / 缺文件 / 缺上下文抛 `code = 'missing'` 与 `MISSING_AUDIO_MESSAGE`；不实现预取与语速。
+- 持久化：[`audioDownloadRepo.ts`](../src/db/audioDownloadRepo.ts)（`upsertAudioDownload` / `listBookDownloads` / `findSentenceDownload` / 删除 / `clearAllDownloads` / `getAudioBookStats`）；只存 `extension`，不存完整文件名。
+- 页面：
+  - [`AudioManagerScreen`](../src/screens/AudioManagerScreen/index.tsx) + [`useAudioManager`](../src/screens/AudioManagerScreen/hooks/useAudioManager.ts)：下载引擎选择、汇总（已下载句数 / 占用 / 常显的队列计数行）、全部暂停 / 全部继续 / 终止下载、章节列表与展开句子、下载本章 / 删除本章、单句下载 / 试听 / 重新生成 / 删除 / 重试 / 继续 / 取消、批量选择（全选、下载所选、删除所选）、右上角「批量选择」切「返回」。
+  - 章节总句数按需计算：章节行渲染 / 展开 / 发起下载时请求，`useAudioManager` 内串行排版；`snapshot.revision` 变化时刷新已下载记录。
+  - [`AudioChapterItem`](../src/screens/AudioManagerScreen/modules/AudioChapterItem.tsx)：章节行与句子行的展示与动作按钮；`AudioManagerScreen/types/audioManager.types.ts` 定义操作集合与行属性。
+  - 图标、勾选框与配色：图标统一走 [`ActionIcon`](../src/components/ActionIcon/index.tsx)（资源在 `src/assets/icons/`，文件名英文语义名且不写死 `fill`）；勾选框用 [`Checkbox`](../src/screens/AudioManagerScreen/modules/Checkbox.tsx)；本页配色 token 集中在 [`styles.ts`](../src/screens/AudioManagerScreen/styles.ts) 顶部 `PAGE_COLORS`，绿色引用 [`BRAND_COLORS`](../src/theme/colors.ts:12)（主色 `#10B981` 填充、`PRIMARY_TEXT #059669` 文字与图标）。
+  - 入口：[`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:27)「更多」面板第一项改为「音频下载」，回调 `onPressAudioDownload` 跳 `AudioManager`；设置页 [`CacheManagerTab`](../src/screens/SettingsScreen/modules/CacheManagerTab/index.tsx) 按书展示占用与句数，支持清空单本 / 全部与进入该书音频管理页。
+  - 听书设置 UI：`ListenSettingsTab` 增加「音频播放」提示分支；`ReaderListenSheet` 在 `supportsTtsSpeed` 为 false 时显示「音频播放不支持语速调整」。
+- 限制：书籍重新解析导致 `chapterStart` 变化后，旧下载记录成为失效数据（仍计入占用空间），可用「删除本章 / 清空本书 / 设置页全部清空」清理；下载队列串行，不提供并发调节。
+- 测试相关：[`audioPaths.test.ts`](../__tests__/audioPaths.test.ts)、[`audioFetch.test.ts`](../__tests__/audioFetch.test.ts)、[`ttsPlayerNative.test.ts`](../__tests__/ttsPlayerNative.test.ts)、[`audioFileEngine.test.ts`](../__tests__/audioFileEngine.test.ts)、[`audioDownloadRepo.test.ts`](../__tests__/audioDownloadRepo.test.ts)、[`audioDownloadQueue.test.ts`](../__tests__/audioDownloadQueue.test.ts)。
 
 ## 4. 数据库与迁移
 
-- 连接与迁移入口：[`getDb()`](../src/db/index.ts:23) 首次打开数据库时执行 [`migrate()`](../src/db/migrations.ts:194)；版本号保存在 `PRAGMA user_version`，当前 `SCHEMA_VERSION = 10`。
+- 连接与迁移入口：[`getDb()`](../src/db/index.ts:23) 首次打开数据库时执行 [`migrate()`](../src/db/migrations.ts:194)；版本号保存在 `PRAGMA user_version`，当前 `SCHEMA_VERSION = 11`（连接时已开启 `PRAGMA foreign_keys = ON`，删书走外键级联）。
 - 表结构总览：
 
 | 表 | 引入版本 | 用途 | 主键 / 关键点 |
@@ -203,10 +238,11 @@ AiReaderRN/
 | `reading_progress` | v3 | 每本书唯一阅读进度 | `book_key`；章起点 + 章下标 + 句序号 |
 | `bookmarks` | v4 | 句级书签及标题/摘要快照 | `(book_key, chapter_start, sentence_index)` |
 | `reader_settings` | v5 / v6 | 全局阅读外观设置 | `id = 1` 单行；含字重列 |
-| `listen_settings` | v7 ~ v10 | 全局听书设置与多引擎参数 | `id = 1` 单行；v10 按真实列自愈补齐 |
+| `listen_settings` | v7 ~ v11 | 全局听书设置与多引擎参数 | `id = 1` 单行；v11 含 `download_engine_id`；按真实列自愈补齐 |
+| `audio_downloads` | v11 | 已下载完成的句子音频记录 | `(book_key, chapter_start, sentence_index)`；只存 `extension`；外键级联删书 |
 
-- `listen_settings` 自愈：列定义集中在 [`LISTEN_SETTINGS_COLUMN_DDL`](../src/db/migrations.ts:114)，[`buildListenSettingsRepairStatements()`](../src/db/migrations.ts:160) 按现有列计算缺失 `ALTER`，[`repairListenSettings()`](../src/db/migrations.ts:175) 表缺失就建表、缺列就补列；v8 ~ v10 不再分别维护重复 DDL。列清单必须与 [`listenSettingsRepo.ts`](../src/db/listenSettingsRepo.ts:21) 的 `SETTINGS_COLUMNS` 保持一致。
-- 迁移规则：旧版本的 `V1` ~ `V7` 语句已固定，不要回改；新增表或列时追加 `if (version < N)` 并自增 `SCHEMA_VERSION`；若涉及 `listen_settings` 的新增列，除追加版本外还要同步更新 `LISTEN_SETTINGS_COLUMN_DDL` 与仓储列，保证老设备自愈。
+- `listen_settings` 自愈：列定义集中在 [`LISTEN_SETTINGS_COLUMN_DDL`](../src/db/migrations.ts:114)，[`buildListenSettingsRepairStatements()`](../src/db/migrations.ts:160) 按现有列计算缺失 `ALTER`，[`repairListenSettings()`](../src/db/migrations.ts:175) 表缺失就建表、缺列就补列；v8 ~ v11 不再分别维护重复 DDL。列清单必须与 [`listenSettingsRepo.ts`](../src/db/listenSettingsRepo.ts:21) 的 `SETTINGS_COLUMNS` 保持一致。
+- 迁移规则：旧版本的 `V1` ~ `V7` 语句已固定，不要回改；新增表或列时追加 `if (version < N)` 并自增 `SCHEMA_VERSION`；若涉及 `listen_settings` 的新增列，除追加版本外还要同步更新 `LISTEN_SETTINGS_COLUMN_DDL` 与仓储列，保证老设备自愈（v11 的 `download_engine_id` 即按此办理）。
 - 所有设置表默认值由公共设置服务与 `appInit` 写入，仓储只做 SQL 读写与字段映射。
 
 ## 5. 跨模块约定与不变量
@@ -217,14 +253,16 @@ AiReaderRN/
 - 延迟落盘：[`useDebouncedSave`](../src/screens/ReaderScreen/hooks/useDebouncedSave.ts:27) 只保留最后一次值；使用方必须在卸载、换书、切后台时调用 `flush`，必要时调用 `cancel`（如进度换书）。
 - 状态订阅：`bookParseStore`、`listenPlayer`、`listenSettings` 都是“模块单例 + 订阅 + 不可变快照”，页面通过 `useSyncExternalStore` 接入，快照未变化时必须返回同一引用。
 - 播放器与 UI 解耦：播放位置和连播只在 `listenPlayer`；UI 只做“章对齐”高亮与视窗跟随；翻章不影响播放。自动跟随滚动期间通过跟随锁阻止写入阅读进度，只有用户手动拖动才更新进度。
-- 错误处理：TTS 的 `cancelled` 必须静默；其余错误由上层提示。service 层不依赖 `Alert`，错误通过订阅或 reject 交给 UI。
+- 错误处理：TTS 的 `cancelled` 必须静默；其余错误由上层提示。service 层不依赖 `Alert`，错误通过订阅或 reject 交给 UI；`missing` 表示音频播放缺已下载文件，UI 提供「去下载」。
+- 音频下载：文件名只在 `audioPaths` 生成，数据库只存 `extension`；下载完成顺序固定为「写 `.part` → 重命名 → 写库」，失败与取消只清 `.part`；队列瞬时状态只在内存，页面按 `snapshot.revision` 刷新已下载记录；试听与「音频播放」引擎共用 `ttsPlayerNative`；播放缓存目录由引擎配置派生并在启动时清空。
+- 配色：主题绿统一取 [`BRAND_COLORS`](../src/theme/colors.ts:12)（Tailwind Emerald 色阶：`PRIMARY #10B981` 填充、`PRIMARY_TEXT #059669` 白底文字与图标、`SOFT_BG #ECFDF5` 选中浅底、`BORDER #A7F3D0` 选中描边、`COVER_BG #D1FAE5` 封面占位底）；中性灰、危险红、阅读高亮与深色底栏不属于主题色。改主题色只改 `theme/colors.ts`。
 
 ## 6. 按任务修改的落点
 
 ### 新增一个 TTS 引擎
 
-1. 在 `src/services/reader/tts/engines/` 新建 `<engine>Engine.ts`，实现 `TtsEngine`；若是在线音频，直接复用 [`createLocalAudioEngine()`](../src/services/reader/tts/engines/localAudioEngine.ts:167)，只提供 `cacheDir / extension / serviceName / buildCacheKey / buildRequest`。
-2. 在 [`engines/index.ts`](../src/services/reader/tts/engines/index.ts:14) 注册新引擎；在 [`tts.types.ts`](../src/types/tts.types.ts:13) 扩展 `TtsEngineId`。
+1. 在 `src/services/reader/tts/engines/` 新建 `<engine>Engine.ts`，实现 `TtsEngine`；若是在线音频，直接复用 [`createLocalAudioEngine()`](../src/services/reader/tts/engines/localAudioEngine.ts:167)，只提供 `cacheDir / extension / serviceName / buildCacheKey / buildRequest` 并导出常量配置对象（供下载队列复用）。
+2. 在 [`engines/index.ts`](../src/services/reader/tts/engines/index.ts:14) 注册新引擎；在 [`tts.types.ts`](../src/types/tts.types.ts:13) 扩展 `TtsEngineId`（如需支持下载，再加到 `AudioSourceEngineId` / `AUDIO_SOURCE_ENGINE_IDS` 与 `getAudioSourceConfig`）。
 3. 补设置字段：`ListenSettings` 类型 → `listenSettings.constants.ts` 默认值与范围 → `listenSettings.ts` 规整/取值工具 → `listenSettingsRepo.ts` 的列与映射 → `migrations.ts` 的 `LISTEN_SETTINGS_COLUMN_DDL`。
 4. 设置页：在 [`ListenSettingsTab/index.tsx`](../src/screens/SettingsScreen/modules/ListenSettingsTab/index.tsx:31) 增加引擎选项与表单分支；在 `ListenSettingsTab/<engine>/` 新建表单；共享 `common/useVoiceList.ts`、`settings/ttsVoiceParsers.ts`、`settings/ttsVoiceCache.ts` 与 `modules/*`。
 5. 补引擎单测、设置规整/迁移测试，并更新本索引。
@@ -249,12 +287,30 @@ AiReaderRN/
 - UI：[`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:134)，数值项优先复用 `StepperRow`。
 - 测试：`readerStyle.test.ts`、`readerSettingsRepo.test.ts`。
 
+### 修改主题配色（绿白主题）
+
+- 主题色唯一来源：[`src/theme/colors.ts`](../src/theme/colors.ts:12) 的 `BRAND_COLORS`；改主题色只改这里，不要在各页面写死绿色十六进制值。
+- 使用点：设置页 tab（[`SettingsScreen/styles.ts`](../src/screens/SettingsScreen/styles.ts:57)）、听书设置 tab（[`ListenSettingsTab/styles.ts`](../src/screens/SettingsScreen/modules/ListenSettingsTab/styles.ts:51)）、阅读设置弹窗与听书弹层（[`ReaderSettingsSheet/styles.ts`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/styles.ts:45)、[`ReaderListenSheet/styles.ts`](../src/screens/ReaderScreen/modules/ReaderListenSheet/styles.ts:71)）、书架导入按钮与条目（[`ShelfScreen/styles.ts`](../src/screens/ShelfScreen/styles.ts:11)、[`ShelfBookRow/styles.ts`](../src/screens/ShelfScreen/modules/ShelfBookRow/styles.ts:20)）、音频管理页（[`AudioManagerScreen/styles.ts`](../src/screens/AudioManagerScreen/styles.ts:11) 顶部 `PAGE_COLORS` 做语义映射）。
+- 不属于主题色：中性灰阶、危险红、阅读高亮与深色底栏；阅读背景预设色板在 [`readerStyle.constants.ts`](../src/services/reader/readerStyle.constants.ts:28)（含绿色 `#ECFDF5`）。
+
 ### 新增页面功能或纯函数
 
 - 页面专属 Hook 放 `src/screens/<页面>/hooks/`；页面专属组件放 `modules/<组件>/index.tsx` + `styles.ts`；页面专属类型放 `types/<业务>.types.ts`。
 - 纯逻辑放 `src/services/<场景>/`；只服务阅读页放 `reader/`，只服务书架放 `shelf/`，只服务设置放 `settings/`，多场景共用放 `common/`。
 - 只在页面内使用的私有助手不要单独建文件；跨页面共用组件放 `src/components/`，跨页面共用 Hook 放 `src/hooks/`。
 - 新增数据库字段或表：在 `src/db/migrations.ts` 追加迁移，不改旧迁移；同步更新仓储与测试。
+
+### 修改音频下载、音频库或音频播放
+
+- 下载协议或错误归一：改 [`audioFetch.ts`](../src/services/reader/tts/audioFetch.ts)（播放缓存与下载队列共用）；引擎参数换算改 `cloneTtsEngine.ts` / `emotionTtsEngine.ts` 导出的配置对象。
+- 下载行为与状态机：改 [`audioDownloadQueue.ts`](../src/services/audio/audioDownloadQueue.ts)；注意 `attempt`（作废在途尝试）与 `revision`（刷新已下载列表）两处约定。
+- 文件命名或目录：改 [`audioPaths.ts`](../src/services/audio/audioPaths.ts)，同时核对 `audio_downloads.extension` 与 `audioFileEngine` / `audioLibrary` / `audioDownloadQueue` 的路径拼装。
+- 删除 / 统计 / 试听：改 [`audioLibrary.ts`](../src/services/audio/audioLibrary.ts)；删书联动在 [`bookRemover.ts`](../src/services/shelf/bookRemover.ts)。
+- 播放引擎与缺文件提示：改 [`audioFileEngine.ts`](../src/services/reader/tts/engines/audioFileEngine.ts)、[`ttsClient.speakText`](../src/services/reader/tts/ttsClient.ts) 的上下文透传、[`listenPlayer.failListen`](../src/services/reader/listen/listenPlayer.ts) 的错误码透传与 [`useListenMode`](../src/screens/ReaderScreen/hooks/useListenMode.ts) 的「去下载」弹窗。
+- 下载引擎选择：`downloadEngineId` 贯穿 `tts.types.ts` → `listenSettings.constants.ts` → `listenSettings.ts` → `listenSettingsRepo.ts` → `migrations.ts`（`LISTEN_SETTINGS_COLUMN_DDL`）。
+- 页面：音频管理页在 [`AudioManagerScreen`](../src/screens/AudioManagerScreen/index.tsx)，缓存管理 tab 在 [`CacheManagerTab`](../src/screens/SettingsScreen/modules/CacheManagerTab/index.tsx)。
+- 音频管理页图标与配色：图标改 [`ActionIcon`](../src/components/ActionIcon/index.tsx) 与 `src/assets/icons/*.svg`（文件名用英文语义名且不写死 `fill`）；配色改 [`styles.ts`](../src/screens/AudioManagerScreen/styles.ts) 顶部 `PAGE_COLORS`；勾选框改 [`Checkbox`](../src/screens/AudioManagerScreen/modules/Checkbox.tsx)。
+- 设计说明见 [`音频下载与播放设计.md`](./音频下载与播放设计.md:1)。
 
 ### 修改解析、排版或听书流程
 
@@ -268,17 +324,20 @@ AiReaderRN/
 - 书架与解析：[`bookParser.test.ts`](../__tests__/bookParser.test.ts)、[`bookParseStore.test.ts`](../__tests__/bookParseStore.test.ts)、[`parsedBookRepo.test.ts`](../__tests__/parsedBookRepo.test.ts)、[`bookRemover.test.ts`](../__tests__/bookRemover.test.ts)。
 - 阅读与定位：[`chapterLayout.test.ts`](../__tests__/chapterLayout.test.ts)、[`chapterReader.test.ts`](../__tests__/chapterReader.test.ts)、[`readingAnchor.test.ts`](../__tests__/readingAnchor.test.ts)、[`readerScrollMetrics.test.ts`](../__tests__/readerScrollMetrics.test.ts)、[`readerStyle.test.ts`](../__tests__/readerStyle.test.ts)、[`readerSettingsRepo.test.ts`](../__tests__/readerSettingsRepo.test.ts)、[`readingProgressRepo.test.ts`](../__tests__/readingProgressRepo.test.ts)。
 - 书签：[`bookmarkRepo.test.ts`](../__tests__/bookmarkRepo.test.ts)、[`bookmarkText.test.ts`](../__tests__/bookmarkText.test.ts)。
-- 听书与 TTS：[`listenPlayer.test.ts`](../__tests__/listenPlayer.test.ts)、[`listenSettings.test.ts`](../__tests__/listenSettings.test.ts)、[`ttsClient.test.ts`](../__tests__/ttsClient.test.ts)、[`cloneTtsEngine.test.ts`](../__tests__/cloneTtsEngine.test.ts)、[`emotionTtsEngine.test.ts`](../__tests__/emotionTtsEngine.test.ts)、[`ttsVoiceCache.test.ts`](../__tests__/ttsVoiceCache.test.ts)。
+- 听书与 TTS：[`listenPlayer.test.ts`](../__tests__/listenPlayer.test.ts)、[`listenSettings.test.ts`](../__tests__/listenSettings.test.ts)、[`ttsClient.test.ts`](../__tests__/ttsClient.test.ts)、[`cloneTtsEngine.test.ts`](../__tests__/cloneTtsEngine.test.ts)、[`emotionTtsEngine.test.ts`](../__tests__/emotionTtsEngine.test.ts)、[`ttsVoiceCache.test.ts`](../__tests__/ttsVoiceCache.test.ts)、[`audioFetch.test.ts`](../__tests__/audioFetch.test.ts)、[`ttsPlayerNative.test.ts`](../__tests__/ttsPlayerNative.test.ts)。
+- 音频下载与播放：[`audioPaths.test.ts`](../__tests__/audioPaths.test.ts)、[`audioFileEngine.test.ts`](../__tests__/audioFileEngine.test.ts)、[`audioDownloadRepo.test.ts`](../__tests__/audioDownloadRepo.test.ts)、[`audioDownloadQueue.test.ts`](../__tests__/audioDownloadQueue.test.ts)。
 
 Jest 的模块桩在 `__mocks__/` 与 `jest.setup.js`；涉及 TTS/设置/解析的测试大量使用 `jest.mock` 指向服务模块，改导出签名时先检查对应测试的 mock 工厂。
 
 ## 8. 文档入口与已明确未实现项
 
 - 外部接口文档：`docs/` 下有 [`小说TTS接口文档.md`](../docs/小说TTS接口文档.md:1)、[`语气TTS接口文档.md`](../docs/语气TTS接口文档.md:1)、[`indextts语音服务接口.md`](../docs/indextts语音服务接口.md:1)；改协议前先读对应文档。
+- 功能设计：[`音频下载与播放设计.md`](./音频下载与播放设计.md:1) 记录音频下载 / 音频库 / 音频播放的设计与取舍。
 - 历史资料：[`上一版阅读器设计参考文档`](../上一版阅读器设计参考文档/V2功能文档.md:1) 仅作追溯，不要据此假设当前实现；与代码不一致时以代码和本索引为准。
 - 当前明确未实现或仅占位：
-  - 阅读页：点句选中 V09、自定义背景图 V13、音频缓存面板 / 整章下载 / 离线播放命中 V27–V30。
+  - 阅读页：点句选中 V09、自定义背景图 V13。
   - 书架：导入进度与取消（V04 后半）；文本精简/AI 精校 V31–V33（菜单项当前只关闭）。
   - 听书：音频焦点、长句切块、后台前台服务、跨启动的播放进度持久化；听书位置不写入阅读进度。
+  - 音频下载：断点续传、导出/分享、下载并发调节、`chapterStart` 失效后的自动清理。
   - 平台：iOS 端 TTS 与本地音频播放原生模块未实现。
 - 文档维护：新增、移动、删除文件或改变功能行为时，同步更新本索引与 [`README.md`](../README.md:1)；本索引优先保持“结构 + 功能点 + 实现方式 + 入口链接”的精简形式，不复制代码细节。

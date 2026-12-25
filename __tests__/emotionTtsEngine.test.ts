@@ -48,6 +48,7 @@ const SETTINGS: ListenSettings = {
   emotionAudioPrompt: '',
   emotionVector: [0, 0, 0, 0, 0, 0, 0, 1],
   emotionText: '开心地说',
+  downloadEngineId: 'emotiontts',
 };
 
 /** 原生播放模块桩 */

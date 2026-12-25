@@ -6,6 +6,8 @@
 
 import { StyleSheet } from 'react-native';
 
+import { BRAND_COLORS } from '../../../../theme/colors';
+
 export const styles = StyleSheet.create({
   // 滚动容器：占满 tab 内容区
   scroll: {
@@ -39,7 +41,7 @@ export const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 4,
   },
-  // 引擎选项按钮：小号描边按钮，选中态蓝边浅蓝底
+  // 引擎选项按钮：小号描边按钮，选中态绿边浅绿底
   engineOption: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -49,15 +51,15 @@ export const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   engineOptionSelected: {
-    borderColor: '#1668DC',
-    backgroundColor: '#E8F3FF',
+    borderColor: BRAND_COLORS.BORDER,
+    backgroundColor: BRAND_COLORS.SOFT_BG,
   },
   engineOptionText: {
     fontSize: 14,
     color: '#4E5969',
   },
   engineOptionTextSelected: {
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
     fontWeight: '600',
   },
   // 字段块：标签 + 输入框 / 列表
@@ -82,13 +84,13 @@ export const styles = StyleSheet.create({
     fontSize: 13,
     color: '#86909C',
   },
-  // 列表刷新按钮：蓝边小按钮，靠右放置
+  // 列表刷新按钮：绿边小按钮，靠右放置
   refreshButton: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#1668DC',
+    borderColor: BRAND_COLORS.PRIMARY,
     backgroundColor: '#FFFFFF',
   },
   // 刷新请求进行中：降低不透明度并禁用点击
@@ -98,7 +100,7 @@ export const styles = StyleSheet.create({
   // 刷新按钮文字
   refreshButtonText: {
     fontSize: 12,
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
   },
   // 服务地址输入框：圆角描边
   input: {
@@ -183,7 +185,7 @@ export const styles = StyleSheet.create({
     gap: 6,
     paddingBottom: 8,
   },
-  // 音色选项：描边卡片，选中态蓝边浅蓝底
+  // 音色选项：描边卡片，选中态绿边浅绿底
   voiceOption: {
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -193,8 +195,8 @@ export const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   voiceOptionSelected: {
-    borderColor: '#1668DC',
-    backgroundColor: '#E8F3FF',
+    borderColor: BRAND_COLORS.BORDER,
+    backgroundColor: BRAND_COLORS.SOFT_BG,
   },
   // 音色名称
   voiceName: {
@@ -202,7 +204,7 @@ export const styles = StyleSheet.create({
     color: '#1D2129',
   },
   voiceNameSelected: {
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
     fontWeight: '600',
   },
   // 音色附带信息：别名与推理步数
@@ -285,40 +287,40 @@ export const styles = StyleSheet.create({
     backgroundColor: '#E5E6EB',
     overflow: 'hidden',
   },
-  // 自绘蓝色进度：高度跟随轨道槽，宽度按当前值百分比
+  // 自绘绿色进度：高度跟随轨道槽，宽度按当前值百分比
   sliderFill: {
     height: '100%',
-    backgroundColor: '#1668DC',
+    backgroundColor: BRAND_COLORS.PRIMARY,
   },
-  // 自绘拇指：蓝色圆点，位置由原生滑块按当前值定位
+  // 自绘拇指：绿色圆点，位置由原生滑块按当前值定位
   sliderKnob: {
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#1668DC',
+    backgroundColor: BRAND_COLORS.PRIMARY,
   },
   // 试听区：与上方设置项留出生距，失败提示紧跟按钮
   previewBlock: {
     marginTop: 8,
     marginBottom: 10,
   },
-  // 试听按钮：蓝边小按钮，靠左放置
+  // 试听按钮：绿边小按钮，靠左放置
   previewButton: {
     alignSelf: 'flex-start',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1668DC',
+    borderColor: BRAND_COLORS.PRIMARY,
     backgroundColor: '#FFFFFF',
   },
-  // 试听中：浅蓝底，提示可再次点击停止
+  // 试听中：浅绿底，提示可再次点击停止
   previewButtonActive: {
-    backgroundColor: '#E8F3FF',
+    backgroundColor: BRAND_COLORS.SOFT_BG,
   },
   previewButtonText: {
     fontSize: 14,
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
   },
   previewButtonTextActive: {
     fontWeight: '600',

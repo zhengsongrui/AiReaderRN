@@ -2,8 +2,8 @@
  * 系统设置页
  *
  * - 独立页面：从书架页右上角或阅读页顶栏右上角进入。
- * - 顶部返回 + 标题，下方 tab 栏；当前只有「听书设置」一个 tab，后续可追加。
- * - 本文件只做页面骨架与 tab 切换，具体设置项放在 ListenSettingsTab 模块。
+ * - 顶部返回 + 标题，下方 tab 栏；当前有「听书设置」与「缓存管理」两个 tab，后续可追加。
+ * - 本文件只做页面骨架与 tab 切换，具体设置项放在 ListenSettingsTab / CacheManagerTab 模块。
  */
 
 import { useNavigation } from '@react-navigation/native';
@@ -13,11 +13,15 @@ import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { RootStackParamList } from '../../navigation/types/navigation.types';
+import CacheManagerTab from './modules/CacheManagerTab';
 import ListenSettingsTab from './modules/ListenSettingsTab';
 import { styles } from './styles';
 
-/** 设置页 tab 清单：当前只有听书设置，后续 tab 直接追加到此数组 */
-const SETTINGS_TABS = [{ key: 'listen', label: '听书设置' }] as const;
+/** 设置页 tab 清单：听书设置 / 缓存管理，后续 tab 直接追加到此数组 */
+const SETTINGS_TABS = [
+  { key: 'listen', label: '听书设置' },
+  { key: 'cache', label: '缓存管理' },
+] as const;
 
 /** 设置页 tab 标识：从清单推导，新增 tab 自动扩展 */
 type SettingsTabKey = (typeof SETTINGS_TABS)[number]['key'];
@@ -45,7 +49,7 @@ function SettingsScreen() {
         <View style={styles.headerSpacer} />
       </View>
 
-      {/* tab 栏：横向排列，选中项蓝色加粗并显示底部指示条 */}
+      {/* tab 栏：横向排列，选中项主题绿加粗并显示底部指示条 */}
       <View style={styles.tabs}>
         {SETTINGS_TABS.map(tab => {
           const active = tab.key === activeTab;
@@ -66,9 +70,10 @@ function SettingsScreen() {
         })}
       </View>
 
-      {/* 内容区：当前只有听书设置 tab */}
+      {/* 内容区：听书设置 / 缓存管理 */}
       <View style={styles.content}>
         {activeTab === 'listen' ? <ListenSettingsTab /> : null}
+        {activeTab === 'cache' ? <CacheManagerTab /> : null}
       </View>
     </View>
   );

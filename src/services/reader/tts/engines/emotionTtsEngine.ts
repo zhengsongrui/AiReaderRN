@@ -15,10 +15,11 @@ import {
   clampEmotionVector,
 } from '../../../common/emotionTtsSettings';
 import { clampTtsSpeed } from '../../../common/listenSettings';
+import type { LocalAudioRequest } from '../audioFetch';
 import type { TtsEngine } from '../types/ttsEngine.types';
 import {
   createLocalAudioEngine,
-  type LocalAudioRequest,
+  type LocalAudioEngineConfig,
 } from './localAudioEngine';
 
 /** 请求的音频格式：原生 MediaPlayer 可直接播 mp3，体积也小于 wav */
@@ -102,13 +103,19 @@ function buildRequest(
   };
 }
 
+/**
+ * 语气 TTS 引擎配置：播放缓存引擎与音频下载队列共用这一份协议定义。
+ * buildCacheKey 只用于播放缓存；下载文件名由 audioPaths 按章节 + 句序生成。
+ */
+export const EMOTION_TTS_CONFIG: LocalAudioEngineConfig = {
+  cacheDir: EMOTION_CACHE_DIR,
+  extension: EMOTION_EXTENSION,
+  serviceName: '语气 TTS',
+  buildCacheKey,
+  buildRequest,
+};
+
 /** 创建语气 TTS 引擎实例；实例由 ttsClient 缓存，不重复创建 */
 export function createEmotionTtsEngine(): TtsEngine {
-  return createLocalAudioEngine({
-    cacheDir: EMOTION_CACHE_DIR,
-    extension: EMOTION_EXTENSION,
-    serviceName: '语气 TTS',
-    buildCacheKey,
-    buildRequest,
-  });
+  return createLocalAudioEngine(EMOTION_TTS_CONFIG);
 }

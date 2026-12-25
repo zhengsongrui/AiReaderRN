@@ -2,12 +2,14 @@
  * APP 启动初始化
  *
  * - 启动时预打开数据库，并把默认阅读设置写入全局设置表。
+ * - 启动时清空播放缓存目录（下载音频在另一个目录，不受影响）。
  * - 幂等：并发 / 重复调用共用同一任务，失败后清空以便下次重试。
  */
 
 import { getDb } from '../../db';
 import { ensureReaderSettings } from '../../db/readerSettingsRepo';
 import { DEFAULT_READER_SETTINGS } from '../reader/readerStyle.constants';
+import { clearPlaybackCaches } from '../reader/tts/playbackCache';
 import {
   ensureListenSettingsDefaults,
   loadListenSettings,
@@ -25,6 +27,8 @@ export function initApp(): Promise<void> {
       // 听书设置默认值与预加载：设置页打开前内存已有最新配置
       await ensureListenSettingsDefaults();
       await loadListenSettings().catch(() => {});
+      // 播放缓存每次启动清空：此时还没有引擎实例，异步执行不阻塞启动
+      clearPlaybackCaches().catch(() => {});
     })().catch(error => {
       // 失败不缓存：下次启动或重试仍可重新执行初始化
       initTask = null;

@@ -7,10 +7,13 @@
  * - 离开阅读页时调用 stopListen 清理听书状态与发声。
  */
 
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Alert } from 'react-native';
 
 import { useListenSettings } from '../../../hooks/useListenSettings';
+import type { RootStackParamList } from '../../../navigation/types/navigation.types';
 import {
   engineSpeedPatch,
   getEngineSpeed,
@@ -44,6 +47,8 @@ export function useListenMode(
     subscribeListenPlayer,
     getListenPlayerState,
   );
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   /** 听书设置：当前引擎与各引擎参数，与设置页共用同一份数据 */
   const {
@@ -99,13 +104,26 @@ export function useListenMode(
     [chapterStart],
   );
 
-  // 播放器错误文案由 UI 层负责弹窗提示，service 层不直接依赖 Alert
+  // 播放器错误由 UI 层负责弹窗提示，service 层不直接依赖 Alert；
+  // 音频播放缺已下载文件时提供「去下载」直接跳到本书音频管理页
   useEffect(
     () =>
-      subscribeListenError(message => {
-        Alert.alert('无法朗读', message);
+      subscribeListenError(info => {
+        if (info.code !== 'missing') {
+          Alert.alert('无法朗读', info.message);
+          return;
+        }
+        const targetBook = info.book ?? book;
+        Alert.alert('无法朗读', info.message, [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '去下载',
+            onPress: () =>
+              navigation.navigate('AudioManager', { book: targetBook }),
+          },
+        ]);
       }),
-    [],
+    [book, navigation],
   );
 
   // 离开阅读页时停止发声并清理听书状态

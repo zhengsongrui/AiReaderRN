@@ -3,7 +3,7 @@
  *
  * - 整条栏贴住屏幕左、右、下三边（底部让出安全区），点正文后自下而上滑入。
  * - 主栏五个入口：目录 / 书签 / 设置 / 听书 / 更多，等分宽度并带图标。
- * - “听书”直接进入听书模式；“更多”在栏正上方无缝展开面板（缓存 / 精校），目前为示例按钮，点击只提示。
+ * - “听书”直接进入听书模式；“更多”在栏正上方无缝展开面板（音频下载 / 精校）：音频下载进入音频管理页，精校仍为示例按钮。
  * - 面板与主栏同底色，视为同一个模块：圆角只在模块最外层，中间仅一条发丝分割线。
  * - 只负责展示与向上抛点击，不持有抽屉、章节、书签或设置状态。
  */
@@ -14,9 +14,9 @@ import { Alert, Animated, Pressable, Text, View } from 'react-native';
 import type { ReaderActionBarProps } from '../../types/readerActions.types';
 import { styles } from './styles';
 
-/** 更多面板入口：本轮均为示例按钮，label / icon 只负责展示 */
+/** 更多面板入口：音频下载进入音频管理页，其余为示例按钮；label / icon 只负责展示 */
 const MORE_ACTIONS = [
-  { key: 'cache', label: '缓存', icon: '⬇' },
+  { key: 'audioDownload', label: '音频下载', icon: '⬇' },
   { key: 'proofread', label: '精校', icon: '✨' },
 ] as const;
 
@@ -32,6 +32,7 @@ function ReaderActionBar({
   onPressBookmark,
   onPressSettings,
   onPressListen,
+  onPressAudioDownload,
 }: ReaderActionBarProps) {
   /** 显隐进度：0 完全收起，1 完全展开，驱动位移与透明度 */
   const slide = useRef(new Animated.Value(0)).current;
@@ -82,7 +83,15 @@ function ReaderActionBar({
             <Pressable
               key={key}
               style={[styles.moreItem, index > 0 && styles.itemDivider]}
-              onPress={() => showComingSoon(label)}
+              onPress={() => {
+                if (key === 'audioDownload') {
+                  // 先关面板再跳转：返回阅读页时不会残留展开状态
+                  setMoreOpen(false);
+                  onPressAudioDownload();
+                  return;
+                }
+                showComingSoon(label);
+              }}
               accessibilityRole="button"
               accessibilityLabel={label}
             >

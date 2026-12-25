@@ -5,7 +5,11 @@
  * - 设置页、播放器与 TTS 引擎共用同一份默认值，避免多处各写一份导致不一致。
  */
 
-import type { ListenSettings, TtsEngineId } from '../../types/tts.types';
+import type {
+  AudioSourceEngineId,
+  ListenSettings,
+  TtsEngineId,
+} from '../../types/tts.types';
 import {
   DEFAULT_EMOTION_BASE_URL,
   EMOTION_ALPHA_DEFAULT,
@@ -36,7 +40,23 @@ export const TTS_ENGINE_OPTIONS: ReadonlyArray<{
   { id: 'system', label: '系统语音' },
   { id: 'clonetts', label: 'CloneTTS' },
   { id: 'emotiontts', label: '语气 TTS' },
+  { id: 'audiofile', label: '音频播放' },
 ];
+
+/** 下载音频可用的在线合成引擎白名单：音频下载只能从这两者中选择 */
+export const AUDIO_SOURCE_ENGINE_IDS: ReadonlyArray<AudioSourceEngineId> = [
+  'clonetts',
+  'emotiontts',
+];
+
+/** 下载引擎展示清单：从引擎清单过滤派生，标签不重复维护 */
+export const DOWNLOAD_ENGINE_OPTIONS: ReadonlyArray<{
+  id: AudioSourceEngineId;
+  label: string;
+}> = TTS_ENGINE_OPTIONS.filter(
+  (option): option is { id: AudioSourceEngineId; label: string } =>
+    AUDIO_SOURCE_ENGINE_IDS.includes(option.id as AudioSourceEngineId),
+);
 
 /** 默认听书设置：系统语音为默认引擎 */
 export const DEFAULT_LISTEN_SETTINGS: ListenSettings = {
@@ -55,4 +75,5 @@ export const DEFAULT_LISTEN_SETTINGS: ListenSettings = {
   emotionAudioPrompt: '',
   emotionVector: [...EMOTION_VECTOR_DEFAULT],
   emotionText: '',
+  downloadEngineId: 'clonetts',
 };

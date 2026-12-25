@@ -14,6 +14,7 @@
 
 import type { ShelfBook } from '../../../types/book.types';
 import type { ParagraphLayout } from '../../../types/reader.types';
+import { getBookKey } from '../../common/bookKey';
 import { getBookParseState } from '../../common/bookParseStore';
 import {
   clearChapterLayoutCache,
@@ -58,8 +59,18 @@ let state: ListenPlayerState = IDLE_STATE;
 /** 状态订阅者集合 */
 const listeners = new Set<() => void>();
 
+/** 听书错误信息：UI 按 code 区分处理（如缺文件时提示去下载），并按 book 跳转 */
+export type ListenErrorInfo = {
+  /** 错误码：'missing' 表示音频播放引擎缺少已下载文件 */
+  code?: string;
+  /** 提示文案 */
+  message: string;
+  /** 出错时正在播放的书籍；已停止时可能为 null */
+  book: ShelfBook | null;
+};
+
 /** 错误提示订阅者集合：由 UI 层订阅后负责弹窗 */
-const errorListeners = new Set<(message: string) => void>();
+const errorListeners = new Set<(info: ListenErrorInfo) => void>();
 
 /** 当前播放的书；停止后置空 */
 let currentBook: ShelfBook | null = null;
@@ -110,9 +121,9 @@ export function subscribeListenPlayer(listener: () => void): () => void {
   };
 }
 
-/** 订阅听书错误提示（文案），返回取消订阅函数 */
+/** 订阅听书错误提示（含错误码与书籍），返回取消订阅函数 */
 export function subscribeListenError(
-  listener: (message: string) => void,
+  listener: (info: ListenErrorInfo) => void,
 ): () => void {
   errorListeners.add(listener);
   return () => {
@@ -121,8 +132,8 @@ export function subscribeListenError(
 }
 
 /** 通知 UI 层一次听书失败；没有订阅者时静默 */
-function notifyListenError(message: string): void {
-  errorListeners.forEach(listener => listener(message));
+function notifyListenError(info: ListenErrorInfo): void {
+  errorListeners.forEach(listener => listener(info));
 }
 
 /** 读取当前状态（引用稳定） */
@@ -140,9 +151,12 @@ function isPauseStateCurrent(myPauseToken: number): boolean {
   return myPauseToken === pauseToken && state.listening && state.paused;
 }
 
-/** 听书失败：先通知错误，再统一清空听书状态与发声，避免停在听书态却没有循环 */
-function failListen(message: string): void {
-  notifyListenError(message);
+/**
+ * 听书失败：先通知错误（带错误码与当前书），再统一清空听书状态与发声，
+ * 避免停在听书态却没有循环。
+ */
+function failListen(message: string, code?: string): void {
+  notifyListenError({ code, message, book: currentBook });
   stopListen();
 }
 
@@ -278,8 +292,13 @@ async function playSequence(
         ? getSentenceText(layout, sentenceIndex + 1)
         : undefined;
     try {
-      // layoutChapter 产生的句子均为非空串，直接取句朗读
-      await speakText(getSentenceText(layout, sentenceIndex), nextText);
+      // layoutChapter 产生的句子均为非空串，直接取句朗读；
+      // 同时带上句子定位：音频播放引擎据此查找已下载文件
+      await speakText(getSentenceText(layout, sentenceIndex), nextText, {
+        bookKey: getBookKey(book.id),
+        chapterStart,
+        sentenceIndex,
+      });
     } catch (error) {
       // 被新请求顶替 / 暂停 / 停止：静默结束
       if (isTtsCancelled(error)) {
@@ -292,7 +311,11 @@ async function playSequence(
       if (!isSessionActive(mySession)) {
         return;
       }
-      failListen((error as Error)?.message ?? '系统朗读不可用');
+      // 错误码透传给 UI：missing 时提示去音频下载页
+      failListen(
+        (error as Error)?.message ?? '系统朗读不可用',
+        (error as { code?: string } | null)?.code,
+      );
       return;
     }
 

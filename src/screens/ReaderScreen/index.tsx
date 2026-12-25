@@ -537,6 +537,9 @@ function ReaderScreen() {
         onPressBookmark={readerNav.toggleBookmark}
         onPressSettings={() => setSettingsVisible(true)}
         onPressListen={handlePressListen}
+        onPressAudioDownload={() =>
+          navigation.navigate('AudioManager', { book })
+        }
       />
 
       {/* 左侧抽屉：目录 / 书签两个 tab */}

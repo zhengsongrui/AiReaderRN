@@ -21,9 +21,9 @@ const SETTINGS_ID = 1;
 export const SETTINGS_COLUMNS =
   'id, engine_id, system_speed, clone_base_url, clone_voice, clone_speed, clone_prefetch_count, ' +
   'emotion_base_url, emotion_voice, emotion_speed, emotion_prefetch_count, emotion_alpha, ' +
-  'emotion_mode, emotion_audio_prompt, emotion_vector, emotion_text';
+  'emotion_mode, emotion_audio_prompt, emotion_vector, emotion_text, download_engine_id';
 const SETTINGS_PLACEHOLDERS =
-  '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+  '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
 
 /** 重复保存时覆盖同一行 */
 const UPSERT_SQL = `INSERT INTO listen_settings (${SETTINGS_COLUMNS})
@@ -43,7 +43,8 @@ const UPSERT_SQL = `INSERT INTO listen_settings (${SETTINGS_COLUMNS})
     emotion_mode = excluded.emotion_mode,
     emotion_audio_prompt = excluded.emotion_audio_prompt,
     emotion_vector = excluded.emotion_vector,
-    emotion_text = excluded.emotion_text;`;
+    emotion_text = excluded.emotion_text,
+    download_engine_id = excluded.download_engine_id;`;
 
 /** 初始化默认设置：仅不存在时插入，已有用户设置不被覆盖 */
 const ENSURE_SQL = `INSERT OR IGNORE INTO listen_settings (${SETTINGS_COLUMNS})
@@ -68,12 +69,22 @@ function settingsValues(settings: ListenSettings): (string | number)[] {
     settings.emotionAudioPrompt,
     formatEmotionVector(settings.emotionVector),
     settings.emotionText,
+    settings.downloadEngineId,
   ];
 }
 
-/** 引擎 id 归一：只认三种合法取值，其余回落系统语音 */
+/** 引擎 id 归一：只认四种合法取值，其余回落系统语音 */
 function parseEngineId(value: unknown): ListenSettings['engineId'] {
-  return value === 'clonetts' || value === 'emotiontts' ? value : 'system';
+  return value === 'clonetts' ||
+    value === 'emotiontts' ||
+    value === 'audiofile'
+    ? value
+    : 'system';
+}
+
+/** 下载引擎归一：只认两种在线合成引擎，其余回落 CloneTTS */
+function parseDownloadEngineId(value: unknown): ListenSettings['downloadEngineId'] {
+  return value === 'emotiontts' ? 'emotiontts' : 'clonetts';
 }
 
 /** 读取听书设置；没有记录时返回 null */
@@ -83,7 +94,7 @@ export async function loadListenSettingsRecord(): Promise<ListenSettings | null>
     `SELECT engine_id, system_speed, clone_base_url, clone_voice, clone_speed,
             clone_prefetch_count, emotion_base_url, emotion_voice, emotion_speed,
             emotion_prefetch_count, emotion_alpha, emotion_mode,
-            emotion_audio_prompt, emotion_vector, emotion_text
+            emotion_audio_prompt, emotion_vector, emotion_text, download_engine_id
      FROM listen_settings WHERE id = ?;`,
     [SETTINGS_ID],
   );
@@ -107,6 +118,7 @@ export async function loadListenSettingsRecord(): Promise<ListenSettings | null>
     emotionAudioPrompt: String(row.emotion_audio_prompt),
     emotionVector: parseEmotionVector(row.emotion_vector),
     emotionText: String(row.emotion_text),
+    downloadEngineId: parseDownloadEngineId(row.download_engine_id),
   };
 }
 

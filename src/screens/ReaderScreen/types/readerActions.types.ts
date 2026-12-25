@@ -21,4 +21,6 @@ export type ReaderActionBarProps = {
   onPressSettings: () => void;
   /** 点击“听书”入口：进入听书模式 */
   onPressListen: () => void;
+  /** 点击“更多”面板里的“音频下载”入口：进入本书音频管理页 */
+  onPressAudioDownload: () => void;
 };

@@ -7,6 +7,8 @@
 
 import { StyleSheet } from 'react-native';
 
+import { BRAND_COLORS } from '../../../../theme/colors';
+
 export const styles = StyleSheet.create({
   // 全屏容器：卡片贴底，上方为遮罩区域
   container: {
@@ -59,7 +61,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 8,
   },
-  // 引擎选项：小号描边按钮，选中态蓝边浅蓝底
+  // 引擎选项：小号描边按钮，选中态绿边浅绿底
   engineOption: {
     paddingHorizontal: 12,
     paddingVertical: 5,
@@ -69,16 +71,22 @@ export const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   engineOptionSelected: {
-    borderColor: '#1668DC',
-    backgroundColor: '#E8F3FF',
+    borderColor: BRAND_COLORS.BORDER,
+    backgroundColor: BRAND_COLORS.SOFT_BG,
   },
   engineOptionText: {
     fontSize: 13,
     color: '#4E5969',
   },
   engineOptionTextSelected: {
-    color: '#1668DC',
+    color: BRAND_COLORS.PRIMARY_TEXT,
     fontWeight: '600',
+  },
+  // 语速提示：音频播放引擎不支持调语速时替代语速步进
+  speedHint: {
+    paddingVertical: 12,
+    fontSize: 13,
+    color: '#86909C',
   },
   // 停止按钮：整行浅灰底，红色文字表达停止
   stopButton: {

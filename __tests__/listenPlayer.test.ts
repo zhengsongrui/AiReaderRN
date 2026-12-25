@@ -84,6 +84,11 @@ const BOOK: ShelfBook = {
   sizeText: '1 KB',
 };
 
+/** 句子上下文断言用：bookKey 由 BOOK.id 推导（/mock/documents/books/test.txt → test） */
+function speakContext(chapterStart: number, sentenceIndex: number) {
+  return { bookKey: 'test', chapterStart, sentenceIndex };
+}
+
 /** 第一章：起点 0 */
 const CHAPTER_1: ParsedChapterSpan = {
   title: '第一章',
@@ -249,7 +254,11 @@ test('暂停保留位置，继续后从保留句重新开始连播', async () =>
   startListen(BOOK, CHAPTER_1.start, 0);
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(1);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '第一句。',
+    '第二句。',
+    speakContext(0, 0),
+  );
 
   mockedStopTts.mockClear();
   pauseListen();
@@ -272,7 +281,11 @@ test('暂停保留位置，继续后从保留句重新开始连播', async () =>
   expect(getListenPlayerState().paused).toBe(false);
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(2);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '第一句。',
+    '第二句。',
+    speakContext(0, 0),
+  );
 
   // 结束时结算挂起的请求，避免遗留 Promise
   speakQueue[1].reject({ code: 'cancelled' });
@@ -296,7 +309,11 @@ test('听书模式下点句打断并从该句重新连播', async () => {
 
   startListen(BOOK, CHAPTER_1.start, 0);
   await flush();
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '第一句。',
+    '第二句。',
+    speakContext(0, 0),
+  );
 
   playFrom(CHAPTER_1.start, 1);
   expect(getListenPlayerState().position).toEqual({
@@ -306,7 +323,11 @@ test('听书模式下点句打断并从该句重新连播', async () => {
   speakQueue[0].reject({ code: 'cancelled' });
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(2);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第二句。', undefined);
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '第二句。',
+    undefined,
+    speakContext(0, 1),
+  );
 
   speakQueue[1].reject({ code: 'cancelled' });
   await flush();
@@ -372,7 +393,7 @@ test('起始章非法或缺章时不会卡在听书态', async () => {
 
 test('读章失败与朗读失败都退出听书态并通知 UI 错误文案', async () => {
   const errors: string[] = [];
-  const unsubscribe = subscribeListenError(message => errors.push(message));
+  const unsubscribe = subscribeListenError(info => errors.push(info.message));
   setParseState(BOOK.id, {
     status: 'ready',
     progress: 1,
@@ -429,13 +450,21 @@ test('CloneTTS 播放时按窗口连续预取同章与下一章句子，窗口�
   // 读完第一句进入下一章第 0 句：窗口滑动为下一章第 1 句
   speakQueue[0].resolve(undefined);
   await flush();
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('乙。', '丙。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '乙。',
+    '丙。',
+    speakContext(100, 0),
+  );
   expect(mockedPrefetchText).toHaveBeenLastCalledWith('丙。');
 
   // 读完书末句子后自动退出，且不再越界预取
   speakQueue[1].resolve(undefined);
   await flush();
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('丙。', undefined);
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '丙。',
+    undefined,
+    speakContext(100, 1),
+  );
   speakQueue[2].resolve(undefined);
   await flush();
   expect(getListenPlayerState().listening).toBe(false);
@@ -597,7 +626,11 @@ test('支持暂停的引擎继续时接续当前句，不重新朗读当前句',
   speakQueue[0].resolve(undefined);
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(2);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第二句。', undefined);
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '第二句。',
+    undefined,
+    speakContext(0, 1),
+  );
 
   speakQueue[1].reject({ code: 'cancelled' });
   await flush();
@@ -631,7 +664,11 @@ test('可续播暂停后若恢复失败则从头重读当前句', async () => {
   speakQueue[0].reject({ code: 'cancelled' });
   await flush();
   expect(mockedSpeakText).toHaveBeenCalledTimes(2);
-  expect(mockedSpeakText).toHaveBeenLastCalledWith('第一句。', '第二句。');
+  expect(mockedSpeakText).toHaveBeenLastCalledWith(
+    '第一句。',
+    '第二句。',
+    speakContext(0, 0),
+  );
   expect(getListenPlayerState()).toEqual({
     listening: true,
     paused: false,

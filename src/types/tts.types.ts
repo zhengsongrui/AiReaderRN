@@ -9,8 +9,11 @@
 
 import type { EmotionMode } from './emotionTts.types';
 
-/** 当前支持的听书 TTS 引擎 id */
-export type TtsEngineId = 'system' | 'clonetts' | 'emotiontts';
+/** 当前支持的听书 TTS 引擎 id；'audiofile' 为直接播放已下载音频文件的引擎 */
+export type TtsEngineId = 'system' | 'clonetts' | 'emotiontts' | 'audiofile';
+
+/** 音频下载可用的在线合成引擎：系统语音与音频播放不能用于下载 */
+export type AudioSourceEngineId = 'clonetts' | 'emotiontts';
 
 /** 听书全局设置：单行持久化，各引擎参数直接平铺为字段 */
 export type ListenSettings = {
@@ -44,4 +47,6 @@ export type ListenSettings = {
   emotionVector: number[];
   /** 方式 3 的文本情感描述（接口 emoText）：留空由服务端自动推断 */
   emotionText: string;
+  /** 音频下载使用的合成引擎：只影响之后的下载与重新生成，已下载文件不变 */
+  downloadEngineId: AudioSourceEngineId;
 };

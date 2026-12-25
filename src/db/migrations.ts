@@ -8,7 +8,7 @@
 import type { DB } from '@op-engineering/op-sqlite';
 
 /** 当前结构版本：新增表或字段时自增 */
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 /** v1：书架条目与章节索引 */
 const V1_STATEMENTS: string[] = [
@@ -103,9 +103,30 @@ const V7_STATEMENTS: string[] = [
 ];
 
 /**
- * v8 ~ v10：listen_settings 结构补齐（按真实列自愈）
+ * v11：下载音频记录表（只存已下载完成的句子）
  *
- * - v8 的 CloneTTS 预取列与 v9 的语气 TTS 列合并到本段，避免 DDL 在两处重复维护。
+ * - 主键为「书 + 章起点 + 句序号」，与阅读 / 听书的分句索引一致。
+ * - 只存扩展名，文件名由章节起点 + 句序号 + 扩展名推导，命名规则只在 audioPaths 一处。
+ * - 书删除时由 books 外键级联清理（db/index.ts 已开启 PRAGMA foreign_keys = ON）。
+ */
+const V11_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS audio_downloads (
+    book_key TEXT NOT NULL,
+    chapter_start INTEGER NOT NULL,
+    sentence_index INTEGER NOT NULL,
+    extension TEXT NOT NULL,
+    engine_id TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (book_key, chapter_start, sentence_index),
+    FOREIGN KEY (book_key) REFERENCES books(key) ON DELETE CASCADE
+  );`,
+];
+
+/**
+ * v8 ~ v11：listen_settings 结构补齐（按真实列自愈）
+ *
+ * - v8 的 CloneTTS 预取列、v9 的语气 TTS 列、v11 的下载引擎列合并到本段，避免 DDL 在两处重复维护。
  * - 旧版迁移只按 PRAGMA user_version 判断是否执行，设备上出现过「版本号已到 9 但列没补齐」的漂移，
  *   导致听书设置的读写全部报错（错误又被上层静默吞掉，表现为退出 App 后配置全丢）。
  * - 因此这里不看具体版本号，只按 PRAGMA table_info 的真实列逐条补，缺表则按完整定义建表。
@@ -145,6 +166,10 @@ const LISTEN_SETTINGS_COLUMN_DDL: ReadonlyArray<{ name: string; ddl: string }> =
     ddl: "emotion_vector TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0,1]'",
   },
   { name: 'emotion_text', ddl: "emotion_text TEXT NOT NULL DEFAULT ''" },
+  {
+    name: 'download_engine_id',
+    ddl: "download_engine_id TEXT NOT NULL DEFAULT 'clonetts'",
+  },
 ];
 
 /** 表整体缺失时的完整建表语句：主键 + 上述全部列 */
@@ -225,9 +250,14 @@ export async function migrate(db: DB): Promise<void> {
     await db.executeBatch(V7_STATEMENTS.map(sql => [sql]));
   }
 
-  // v8 ~ v10 合并为一次结构自愈：v7 建表后缺少的预取列、语气 TTS 列都在这里补齐
-  if (version < 10) {
+  // v8 ~ v11 合并为一次结构自愈：v7 建表后缺少的预取列、语气 TTS 列、下载引擎列都在这里补齐
+  if (version < 11) {
     await repairListenSettings(db);
+  }
+
+  // v11：下载音频记录表；列自愈已在上一步完成
+  if (version < 11) {
+    await db.executeBatch(V11_STATEMENTS.map(sql => [sql]));
   }
 
   // PRAGMA 不支持参数占位符，此处拼接的是代码内的常量数字

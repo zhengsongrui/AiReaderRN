@@ -11,6 +11,7 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import TtsSpeedStepper from '../../../../components/TtsSpeedStepper';
+import { supportsTtsSpeed } from '../../../../services/common/listenSettings';
 import { TTS_ENGINE_OPTIONS } from '../../../../services/common/listenSettings.constants';
 import type { ReaderListenSheetProps } from '../../types/listen.types';
 import { styles } from './styles';
@@ -81,8 +82,12 @@ function ReaderListenSheet({
             </View>
           </View>
 
-          {/* 语速：调整当前引擎的语速档位，与设置页共用同一份配置 */}
-          <TtsSpeedStepper speed={speed} onChange={onChangeSpeed} />
+          {/* 语速：调整当前引擎的语速档位，与设置页共用同一份配置；音频播放不可调语速 */}
+          {supportsTtsSpeed(engineId) ? (
+            <TtsSpeedStepper speed={speed} onChange={onChangeSpeed} />
+          ) : (
+            <Text style={styles.speedHint}>音频播放不支持语速调整</Text>
+          )}
 
           <Pressable
             style={styles.stopButton}

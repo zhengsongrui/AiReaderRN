@@ -29,7 +29,7 @@ export const BACKGROUND_COLORS: string[] = [
   '#FFFFFF',
   '#F5EFE0',
   '#E8F0E4',
-  '#E3EEF9',
+  '#ECFDF5',
   '#F3E8F5',
   '#2B2B2B',
 ];

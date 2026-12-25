@@ -17,11 +17,12 @@ AiReaderRN/
 ├── 上一版阅读器设计参考文档/    # 上一版阅读器设计参考（历史资料）
 ├── .roo/rules/                 # 项目编码规则
 └── src/
-    ├── assets/icons/           # svg 图标（经 svg-transformer 作为组件导入）
+    ├── assets/icons/           # svg 图标（英文语义名；不写死 fill，经 svg-transformer 作为组件导入）
     ├── components/             # 跨页面共用 UI 组件
+    │   ├── ActionIcon/         # 音频管理页动作图标（play / pause / download / delete / expand / reload）
     │   ├── SettingIcon/        # 设置图标（settings.svg）
     │   └── TtsSpeedStepper/    # 听书语速步进控件
-    ├── db/                     # SQLite 仓库层（书库、章节索引、进度、书签、设置）
+    ├── db/                     # SQLite 仓库层（书库、章节索引、进度、书签、设置、音频下载记录）
     │   └── types/
     │       └── parsedBook.types.ts
     ├── hooks/                  # 跨页面共用的 Hook
@@ -49,24 +50,37 @@ AiReaderRN/
     │   │   └── modules/        # ReaderActionBar / ReaderBody / ReaderDrawer / ReaderFooter /
     │   │                       # ReaderHeader / ReaderHint / ReaderListenButton / ReaderListenSheet /
     │   │                       # ReaderParagraph / ReaderScrollbar / ReaderSettingsSheet
+    │   ├── AudioManagerScreen/ # 音频管理页（下载引擎选择、队列控制、章节 / 句子下载管理）
+    │   │   ├── index.tsx
+    │   │   ├── styles.ts
+    │   │   ├── hooks/          # useAudioManager
+    │   │   ├── types/          # 页面操作集合与章节行属性
+    │   │   └── modules/
+    │   │       ├── AudioChapterItem.tsx   # 章节行与句子行组件
+    │   │       └── Checkbox.tsx           # 勾选框（未选描边白底 / 已选主色底白勾）
     │   └── SettingsScreen/     # 系统设置页
     │       ├── index.tsx
     │       ├── styles.ts
     │       └── modules/
-    │           └── ListenSettingsTab/   # 听书设置 tab
-    │               ├── index.tsx        # 引擎选择与试听编排
-    │               ├── styles.ts        # tab 内共享样式
-    │               ├── common/          # 本模块共享 TS（useVoiceList）
-    │               ├── modules/         # 本模块共享展示组件（音色选择、步进行、滑块行、试听按钮）
-    │               ├── clonetts/        # CloneTTS 参数表单
-    │               └── emotiontts/      # 语气 TTS 参数表单与展示常量
+    │           ├── ListenSettingsTab/   # 听书设置 tab
+    │           │   ├── index.tsx        # 引擎选择与试听编排
+    │           │   ├── styles.ts        # tab 内共享样式
+    │           │   ├── common/          # 本模块共享 TS（useVoiceList）
+    │           │   ├── modules/         # 本模块共享展示组件（音色选择、步进行、滑块行、试听按钮）
+    │           │   ├── clonetts/        # CloneTTS 参数表单
+    │           │   └── emotiontts/      # 语气 TTS 参数表单与展示常量
+    │           └── CacheManagerTab/     # 缓存管理 tab（按书占用、清空单本 / 全部、进入音频管理页）
+    ├── theme/                  # 全局主题配色（绿白主题）
+    │   └── colors.ts           # 品牌绿色 token：PRIMARY / PRIMARY_TEXT / SOFT_BG / BORDER / COVER_BG
     ├── services/               # 纯 JS 业务逻辑，按场景归类
+    │   ├── audio/              # 音频下载（路径与文件名、下载队列、音频库 / 试听）
     │   ├── common/             # 多场景共用（书键、解析状态、听书设置及常量、语气 TTS 设置、启动初始化、流式解析）
     │   │   └── parse/          # 编码识别、解码、分章、派生正文与解析类型
     │   ├── reader/             # 阅读页（分章、排版、锚点、书签、外观及常量、listen/、tts/）
     │   ├── settings/           # 设置页（音色列表缓存与音色响应解析）
     │   └── shelf/              # 书架（扫描、导入、删除、文件选择与工具）
     └── types/                  # 公共类型（跨业务共用）
+        ├── audio.types.ts
         ├── book.types.ts
         ├── bookmark.types.ts
         ├── cloneTts.types.ts
@@ -78,8 +92,9 @@ AiReaderRN/
 
 ### 目录划分约定
 
-- `src/assets/icons/`：svg 图标资源统一放这里，导入后由 `react-native-svg-transformer` 转成组件使用。
-- `src/components/`：被两个及以上页面共用的展示组件（如 `SettingIcon`、`TtsSpeedStepper`）。
+- `src/assets/icons/`：svg 图标资源统一放这里，文件名用英文语义名（`play` / `pause` / `download` / `delete` / `expand` / `reload` / `settings`），路径不写死 `fill` 与宽高，由包装组件透传 `fill` 换色；导入后由 `react-native-svg-transformer` 转成组件使用。
+- `src/components/`：被两个及以上页面共用的展示组件（如 `SettingIcon`、`ActionIcon`、`TtsSpeedStepper`）。
+- `src/theme/`：全局主题配色统一放这里，`colors.ts` 导出 `BRAND_COLORS`（Tailwind Emerald 绿白色阶：主色 `#10B981`、文字绿 `#059669`、浅底 `#ECFDF5`、描边 `#A7F3D0`）；页面样式引用 token，不写死主题色十六进制值。
 - `src/screens/<页面>/hooks/`：只服务单个页面的 Hook 放在页面内，避免顶层 `hooks` 膨胀。
 - `src/hooks/`：仅存放被两个及以上页面共用的 Hook（如 `useBookParseState`、`useListenSettings`）。
 - `src/services/<场景>/`：不依赖 React 组件的纯函数按使用场景归类；跨场景共用的放 `common/`。

@@ -8,14 +8,29 @@
  * - 'cancelled'：被新请求顶替或被 stop() 打断 → 上层静默处理；
  * - 其他（'init' / 'engine' / 'network' 等）：需要提示用户。
  */
+/** 朗读句子定位：音频播放引擎按它查找已下载文件，其他引擎忽略该参数 */
+export type TtsSpeakContext = {
+  /** 书籍键（文件名去 .txt） */
+  bookKey: string;
+  /** 章节身份：章节正文起点偏移 */
+  chapterStart: number;
+  /** 句序号：与阅读 / 听书共用同一套分句 */
+  sentenceIndex: number;
+};
+
 export type TtsEngine = {
   /** 初始化：幂等，失败后允许重试；不需要初始化的引擎直接 resolve */
   prepare(): Promise<void>;
   /**
    * 朗读一句：读完 resolve；被打断或被顶替时 reject 且 code 为 'cancelled'。
    * nextText 为同章下一句文本，支持预加载/排队的引擎据此提前准备下一句，减少句间间隔。
+   * context 为当前句定位，只有「音频播放」引擎需要它来定位已下载文件。
    */
-  speak(text: string, nextText?: string): Promise<void>;
+  speak(
+    text: string,
+    nextText?: string,
+    context?: TtsSpeakContext,
+  ): Promise<void>;
   /** 预取一句音频：只准备文件不发声，失败静默；不支持预取的引擎不实现 */
   prefetch?(text: string): void;
   /** 暂停当前句并保留播放进度；返回是否成功暂停；不支持继续播放的引擎不实现 */

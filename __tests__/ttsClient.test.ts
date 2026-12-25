@@ -45,6 +45,7 @@ const BASE_SETTINGS = {
   emotionAudioPrompt: '',
   emotionVector: [0, 0, 0, 0, 0, 0, 0, 1],
   emotionText: '',
+  downloadEngineId: 'clonetts' as const,
 };
 
 jest.mock('../src/services/common/listenSettings', () => ({
@@ -70,18 +71,31 @@ beforeEach(() => {
   mockEngine.stop.mockReset().mockResolvedValue(undefined);
 });
 
-test('speakText 按先 prepare 后 speak 的顺序调用引擎并透传下一句文本', async () => {
+test('speakText 按先 prepare 后 speak 的顺序调用引擎并透传下一句文本与句子上下文', async () => {
   await speakText('第一句。', '下一句。');
 
   expect(mockEngine.prepare).toHaveBeenCalledTimes(1);
-  expect(mockEngine.speak).toHaveBeenNthCalledWith(1, '第一句。', '下一句。');
+  expect(mockEngine.speak).toHaveBeenNthCalledWith(
+    1,
+    '第一句。',
+    '下一句。',
+    undefined,
+  );
   expect(mockedCreateTtsEngine).toHaveBeenCalledTimes(1);
   expect(mockedCreateTtsEngine).toHaveBeenCalledWith('system');
 
   // 再次朗读复用缓存引擎，不重复创建实例
-  await speakText('第二句。');
+  await speakText('第二句。', undefined, {
+    bookKey: 'test',
+    chapterStart: 0,
+    sentenceIndex: 1,
+  });
   expect(mockedCreateTtsEngine).toHaveBeenCalledTimes(1);
-  expect(mockEngine.speak).toHaveBeenNthCalledWith(2, '第二句。', undefined);
+  expect(mockEngine.speak).toHaveBeenNthCalledWith(2, '第二句。', undefined, {
+    bookKey: 'test',
+    chapterStart: 0,
+    sentenceIndex: 1,
+  });
 });
 
 test('prepare 期间 stopTts 会让本次请求以 cancelled 结束且不发声', async () => {
@@ -186,7 +200,7 @@ test('engineId 变化时停止旧引擎并创建新引擎', async () => {
   await speakText('克隆句。');
 
   expect(mockEngine.stop).toHaveBeenCalled();
-  expect(cloneEngine.speak).toHaveBeenCalledWith('克隆句。', undefined);
+  expect(cloneEngine.speak).toHaveBeenCalledWith('克隆句。', undefined, undefined);
   expect(mockedCreateTtsEngine).toHaveBeenCalledTimes(createCallsBefore + 1);
   expect(mockedCreateTtsEngine).toHaveBeenLastCalledWith('clonetts');
 });

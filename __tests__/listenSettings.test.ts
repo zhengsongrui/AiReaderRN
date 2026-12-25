@@ -20,12 +20,17 @@ import { DEFAULT_LISTEN_SETTINGS } from '../src/services/common/listenSettings.c
 import {
   clampTtsPrefetchCount,
   clampTtsSpeed,
+  engineSpeedPatch,
   ensureListenSettingsDefaults,
   formatTtsPrefetchCount,
   formatTtsSpeed,
+  getEnginePrefetchCount,
+  getEngineSpeed,
   getListenSettings,
   loadListenSettings,
+  setDownloadEngine,
   setListenEngine,
+  supportsTtsSpeed,
   updateListenSettings,
 } from '../src/services/common/listenSettings';
 
@@ -100,6 +105,7 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
         emotion_audio_prompt: 'malele_3',
         emotion_vector: '[0.5,0,0,0,0,0,0,0.5]',
         emotion_text: '平静地说',
+        download_engine_id: 'emotiontts',
       },
     ],
   });
@@ -120,6 +126,7 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     emotionAudioPrompt: 'malele_3',
     emotionVector: [0.5, 0, 0, 0, 0, 0, 0, 0.5],
     emotionText: '平静地说',
+    downloadEngineId: 'emotiontts',
   };
   expect(getListenSettings()).toEqual(stored);
 
@@ -150,6 +157,7 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     'malele_3',
     '[0.5,0,0,0,0,0,0,0.5]',
     '平静地说',
+    'emotiontts',
   ]);
 
   // 更新参数：合并字段后整行保存；八维向量按 JSON 文本落库
@@ -189,6 +197,7 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     'malele_3',
     '[1,0.5,0,0,0,0,0,0]',
     '平静地说',
+    'emotiontts',
   ]);
 
   // 默认值初始化：INSERT OR IGNORE 写入默认行
@@ -212,7 +221,37 @@ test('听书设置加载、切换引擎、更新参数与默认值初始化', as
     DEFAULT_LISTEN_SETTINGS.emotionAudioPrompt,
     formatEmotionVector(DEFAULT_LISTEN_SETTINGS.emotionVector),
     DEFAULT_LISTEN_SETTINGS.emotionText,
+    DEFAULT_LISTEN_SETTINGS.downloadEngineId,
   ]);
+});
+
+test('切换下载引擎与语速支持判断', async () => {
+  // 音频播放不支持语速：设置页与暂停弹窗共用这一处判断
+  expect(supportsTtsSpeed('audiofile')).toBe(false);
+  expect(supportsTtsSpeed('system')).toBe(true);
+  expect(supportsTtsSpeed('clonetts')).toBe(true);
+  expect(supportsTtsSpeed('emotiontts')).toBe(true);
+
+  // 音频播放引擎取默认语速档位，改语速得到空补丁
+  const settings = { ...DEFAULT_LISTEN_SETTINGS, engineId: 'audiofile' as const };
+  expect(getEngineSpeed(settings, 'audiofile')).toBe(10);
+  expect(engineSpeedPatch('audiofile', 14)).toEqual({});
+  expect(getEnginePrefetchCount(settings, 'audiofile')).toBe(0);
+
+  // 切换下载引擎：立即生效并写库（与 updateListenSettings 同一路径）
+  const current = getListenSettings().downloadEngineId;
+  const target = current === 'clonetts' ? 'emotiontts' : 'clonetts';
+  mockExecute.mockResolvedValueOnce({ rows: [], rowsAffected: 1 });
+  await setDownloadEngine(target);
+  expect(getListenSettings().downloadEngineId).toBe(target);
+  const [sql, params] = mockExecute.mock.calls[mockExecute.mock.calls.length - 1];
+  expect(sql).toContain('INSERT INTO listen_settings');
+  expect(params[params.length - 1]).toBe(target);
+
+  // 重复设置同一引擎不写库
+  const callsBefore = mockExecute.mock.calls.length;
+  await setDownloadEngine(target);
+  expect(mockExecute.mock.calls.length).toBe(callsBefore);
 });
 
 test('listen_settings 结构自愈：补列清单与仓储列一一对应且只补缺失列', () => {
