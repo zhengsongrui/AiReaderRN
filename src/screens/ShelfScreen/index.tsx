@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBookPolish } from './hooks/useBookPolish';
 import { useShelfBooks } from './hooks/useShelfBooks';
 import SettingIcon from '../../components/SettingIcon';
 import type { RootStackParamList } from '../../navigation/types/navigation.types';
@@ -30,7 +31,10 @@ function ShelfScreen() {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   // 书架数据与导入 / 删除操作
-  const { books, importing, importBook, removeBook } = useShelfBooks();
+  const { books, importing, importBook, removeBook, refreshBooks } =
+    useShelfBooks();
+  // 自动精校：独立 Hook 编排，生成新书后自动刷新书架
+  const { polishingId, polishBook } = useBookPolish(refreshBooks);
 
   // 当前打开更多操作菜单的书；null 表示菜单关闭
   const [moreBook, setMoreBook] = useState<ShelfBook | null>(null);
@@ -44,6 +48,12 @@ function ShelfScreen() {
   // 点击"···"：只记录目标书并打开更多操作菜单，具体操作由菜单选择
   const handlePressMore = (book: ShelfBook) => {
     setMoreBook(book);
+  };
+
+  // 菜单里点"自动精校"：先关菜单，再交给精校 Hook 后台执行并另存新书
+  const handlePressPolish = (book: ShelfBook) => {
+    setMoreBook(null);
+    polishBook(book);
   };
 
   // 菜单里点"删除"：在菜单之上弹确认框，确认或取消后再关闭菜单
@@ -86,6 +96,7 @@ function ShelfScreen() {
         renderItem={({ item }) => (
           <ShelfBookRow
             book={item}
+            polishing={polishingId === item.id}
             onPress={handleOpen}
             onPressMore={handlePressMore}
           />
@@ -116,11 +127,12 @@ function ShelfScreen() {
         </Pressable>
       </View>
 
-      {/* 条目更多操作菜单：删除 / 自动精校 / AI精校；后两项暂未实现，点击只关闭 */}
+      {/* 条目更多操作菜单：自动精校 / AI精校 / 删除；AI精校暂未实现，点击只关闭 */}
       <BookMoreSheet
         book={moreBook}
         onClose={() => setMoreBook(null)}
         onDelete={handleRequestDelete}
+        onPolish={handlePressPolish}
       />
     </View>
   );

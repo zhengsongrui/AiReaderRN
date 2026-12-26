@@ -87,5 +87,14 @@ export function useShelfBooks(): ShelfBooksResult {
     }
   };
 
-  return { books, importing, importBook, removeBook };
+  // 重新扫描目录刷新列表：供自动精校等外部操作在生成新书后调用
+  const refreshBooks = async () => {
+    try {
+      setBooks(await listShelfBooks());
+    } catch {
+      Alert.alert('读取书架失败，请稍后重试');
+    }
+  };
+
+  return { books, importing, importBook, removeBook, refreshBooks };
 }

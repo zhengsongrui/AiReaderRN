@@ -13,7 +13,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BookMoreSheetProps } from '../../types/shelfBooks.types';
 import { styles } from './styles';
 
-function BookMoreSheet({ book, onClose, onDelete }: BookMoreSheetProps) {
+function BookMoreSheet({
+  book,
+  onClose,
+  onDelete,
+  onPolish,
+}: BookMoreSheetProps) {
   // 底部安全区：避免菜单"取消"项被 Android 导航栏 / iOS 手势条压住
   const insets = useSafeAreaInsets();
 
@@ -42,10 +47,10 @@ function BookMoreSheet({ book, onClose, onDelete }: BookMoreSheetProps) {
             {book?.name ?? ''}
           </Text>
 
-          {/* 自动精校：暂未实现，点击给出明确提示 */}
+          {/* 自动精校：纯代码精校并另存新书，执行与结果提示由书架页负责 */}
           <Pressable
             style={styles.item}
-            onPress={() => showComingSoon('自动精校')}
+            onPress={() => book && onPolish(book)}
             accessibilityRole="button"
             accessibilityLabel="自动精校"
           >

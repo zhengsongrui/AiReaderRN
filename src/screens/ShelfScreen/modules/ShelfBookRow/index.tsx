@@ -18,8 +18,13 @@ import { useBookParseState } from '../../../../hooks/useBookParseState';
 import type { ShelfBookRowProps } from '../../types/shelfBooks.types';
 import { styles } from './styles';
 
-/** 卡片行：订阅解析状态，第二行显示进度、失败或文件大小 */
-function ShelfBookRow({ book, onPress, onPressMore }: ShelfBookRowProps) {
+/** 卡片行：订阅解析状态，第二行显示精校中、解析进度、失败或文件大小 */
+function ShelfBookRow({
+  book,
+  onPress,
+  onPressMore,
+  polishing = false,
+}: ShelfBookRowProps) {
   // 只订阅本条目的解析状态，不影响其它行
   const parseState = useBookParseState(book.id);
   const parsing = parseState.status === 'parsing';
@@ -45,7 +50,10 @@ function ShelfBookRow({ book, onPress, onPressMore }: ShelfBookRowProps) {
         <Text style={styles.name} numberOfLines={1}>
           {book.name}
         </Text>
-        {parsing ? (
+        {polishing ? (
+          // 自动精校中：最简文字提示，不单独做进度弹窗
+          <Text style={styles.size}>精校中…</Text>
+        ) : parsing ? (
           <>
             <Text style={styles.size}>解析中 {percent}%</Text>
             {/* 细进度条：宽度随整数百分比推进 */}

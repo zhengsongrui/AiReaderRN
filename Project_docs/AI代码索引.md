@@ -55,7 +55,7 @@ AiReaderRN/
     │   ├── common/                 # 多场景共用：书键、解析状态、设置、流式解析
     │   ├── reader/                 # 阅读页：排版、锚点、书签、外观、听书与 TTS
     │   ├── settings/               # 设置页：音色缓存与音色响应解析
-    │   └── shelf/                  # 书架：扫描、导入、删除、文件工具
+    │   └── shelf/                  # 书架：扫描、导入、删除、自动精校（polish/）、文件工具
     └── types/                      # 跨业务公共类型（.types.ts）
 ```
 
@@ -77,7 +77,12 @@ AiReaderRN/
 - 导入：[`importBookFromPicker()`](../src/services/shelf/bookImporter.ts:16) → [`pickTxtFile()`](../src/services/shelf/txtPicker.ts:16) 选择 TXT → 校验扩展名 → [`getTargetPath()`](../src/services/shelf/booksDir.ts:21) 生成不冲突文件名 → 复制到 `books/` → 启动解析并重新扫描。用户取消返回 `null`。
 - 删除：[`deleteBook()`](../src/services/shelf/bookRemover.ts:15) 删除原书、派生正文、解析记录与已下载音频（[`deleteBookAudio()`](../src/services/audio/audioLibrary.ts)）；页面再调用 [`clearBookParse()`](../src/services/common/bookParseStore.ts:158) 清理内存状态并重新扫描。
 - 打开阅读：[`ShelfScreen.handleOpen`](../src/screens/ShelfScreen/index.tsx:39) 先 [`startBookParse()`](../src/services/common/bookParseStore.ts:176)，再跳转 `Reader`。
-- 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:22)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中“自动精校 / AI 精校”当前只关闭菜单，未实现。
+- 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:22)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中「自动精校」已实现（另存新书），「AI精校」仍只关闭菜单。
+- 自动精校（纯代码，独立分支模块）：入口 [`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16) → 页面 Hook [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:18) → 服务 [`polishBookCopy`](../src/services/shelf/bookPolisher.ts:89)。源书只读，输出 `books/{原名}_精校版.txt`，重名经 [`getTargetPath`](../src/services/shelf/booksDir.ts:21) 追加序号；成功后启动新书解析并刷新书架。
+  - 规则流水线 [`polishText`](../src/services/shelf/polish/polishText.ts:22)：[`normalizeText`](../src/services/shelf/polish/normalizeText.ts:19)（BOM / 零宽 / 控制字符 / CRLF / 空白 / 空行）→ [`normalizeWidth`](../src/services/shelf/polish/normalizeWidth.ts:71)（全角字母数字转半角、中文语境半角标点转全角、省略号统一）→ [`repairHeadings`](../src/services/shelf/polish/repairHeadings.ts:135)（行内标题与粘连标题拆成独立行）→ [`repairParagraphs`](../src/services/shelf/polish/repairParagraphs.ts:72)（超长行复用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句，对话独立成段，无标点硬切）→ [`generateChapters`](../src/services/shelf/polish/generateChapters.ts:15)（无标题且超过 3000 字按段落切章插入 `第N章`）。
+  - 阈值与标题规则集中在 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)；标题判定 [`headingRules.ts`](../src/services/shelf/polish/headingRules.ts:10) 与解析器同口径；类型见 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:1)。
+  - 不变量：源书只读、不写数据库、不改解析与阅读链路；新书统一 UTF-8 无 BOM / LF；先空文件再 64KB 分块追加，失败只清理目标半成品；规则确定且二次精校幂等。
+  - 测试相关：[`textPolish.test.ts`](../__tests__/textPolish.test.ts:1)、[`bookPolisher.test.ts`](../__tests__/bookPolisher.test.ts:1)。
 - 测试相关：[`bookRemover.test.ts`](../__tests__/bookRemover.test.ts)。
 
 ### 3.2 流式解析、章节索引与正文读取
@@ -300,6 +305,12 @@ AiReaderRN/
 - 只在页面内使用的私有助手不要单独建文件；跨页面共用组件放 `src/components/`，跨页面共用 Hook 放 `src/hooks/`。
 - 新增数据库字段或表：在 `src/db/migrations.ts` 追加迁移，不改旧迁移；同步更新仓储与测试。
 
+### 修改自动精校规则
+
+- 规则与阈值：`src/services/shelf/polish/` 下的 `normalizeText` / `normalizeWidth` / `repairHeadings` / `repairParagraphs` / `generateChapters`，阈值与标题正则改 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)。
+- 标题规则必须与解析器 [`chapterIndexBuilder.ts`](../src/services/common/parse/chapterIndexBuilder.ts:16) 同口径；改标题正则后回归 `textPolish.test.ts` 与 `bookParser.test.ts`。
+- IO 与命名在 [`bookPolisher.ts`](../src/services/shelf/bookPolisher.ts:89)（只写新文件），页面编排在 [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:18)，入口在 `BookMoreSheet` / `ShelfScreen`。
+
 ### 修改音频下载、音频库或音频播放
 
 - 下载协议或错误归一：改 [`audioFetch.ts`](../src/services/reader/tts/audioFetch.ts)（播放缓存与下载队列共用）；引擎参数换算改 `cloneTtsEngine.ts` / `emotionTtsEngine.ts` 导出的配置对象。
@@ -321,7 +332,7 @@ AiReaderRN/
 ## 7. 测试索引
 
 - 应用入口：[`App.test.tsx`](../__tests__/App.test.tsx)。
-- 书架与解析：[`bookParser.test.ts`](../__tests__/bookParser.test.ts)、[`bookParseStore.test.ts`](../__tests__/bookParseStore.test.ts)、[`parsedBookRepo.test.ts`](../__tests__/parsedBookRepo.test.ts)、[`bookRemover.test.ts`](../__tests__/bookRemover.test.ts)。
+- 书架与解析：[`bookParser.test.ts`](../__tests__/bookParser.test.ts)、[`bookParseStore.test.ts`](../__tests__/bookParseStore.test.ts)、[`parsedBookRepo.test.ts`](../__tests__/parsedBookRepo.test.ts)、[`bookRemover.test.ts`](../__tests__/bookRemover.test.ts)、[`textPolish.test.ts`](../__tests__/textPolish.test.ts:1)、[`bookPolisher.test.ts`](../__tests__/bookPolisher.test.ts:1)。
 - 阅读与定位：[`chapterLayout.test.ts`](../__tests__/chapterLayout.test.ts)、[`chapterReader.test.ts`](../__tests__/chapterReader.test.ts)、[`readingAnchor.test.ts`](../__tests__/readingAnchor.test.ts)、[`readerScrollMetrics.test.ts`](../__tests__/readerScrollMetrics.test.ts)、[`readerStyle.test.ts`](../__tests__/readerStyle.test.ts)、[`readerSettingsRepo.test.ts`](../__tests__/readerSettingsRepo.test.ts)、[`readingProgressRepo.test.ts`](../__tests__/readingProgressRepo.test.ts)。
 - 书签：[`bookmarkRepo.test.ts`](../__tests__/bookmarkRepo.test.ts)、[`bookmarkText.test.ts`](../__tests__/bookmarkText.test.ts)。
 - 听书与 TTS：[`listenPlayer.test.ts`](../__tests__/listenPlayer.test.ts)、[`listenSettings.test.ts`](../__tests__/listenSettings.test.ts)、[`ttsClient.test.ts`](../__tests__/ttsClient.test.ts)、[`cloneTtsEngine.test.ts`](../__tests__/cloneTtsEngine.test.ts)、[`emotionTtsEngine.test.ts`](../__tests__/emotionTtsEngine.test.ts)、[`ttsVoiceCache.test.ts`](../__tests__/ttsVoiceCache.test.ts)、[`audioFetch.test.ts`](../__tests__/audioFetch.test.ts)、[`ttsPlayerNative.test.ts`](../__tests__/ttsPlayerNative.test.ts)。
@@ -336,7 +347,7 @@ Jest 的模块桩在 `__mocks__/` 与 `jest.setup.js`；涉及 TTS/设置/解析
 - 历史资料：[`上一版阅读器设计参考文档`](../上一版阅读器设计参考文档/V2功能文档.md:1) 仅作追溯，不要据此假设当前实现；与代码不一致时以代码和本索引为准。
 - 当前明确未实现或仅占位：
   - 阅读页：点句选中 V09、自定义背景图 V13。
-  - 书架：导入进度与取消（V04 后半）；文本精简/AI 精校 V31–V33（菜单项当前只关闭）。
+  - 书架：导入进度与取消（V04 后半）；AI 精校与阅读页精校入口（自动精校 V31 已实现，「AI精校」菜单仍只关闭）。
   - 听书：音频焦点、长句切块、后台前台服务、跨启动的播放进度持久化；听书位置不写入阅读进度。
   - 音频下载：断点续传、导出/分享、下载并发调节、`chapterStart` 失效后的自动清理。
   - 平台：iOS 端 TTS 与本地音频播放原生模块未实现。
