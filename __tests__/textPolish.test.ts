@@ -5,13 +5,15 @@
  * 1. 基础清理（BOM / 换行 / 空白 / 空行）。
  * 2. 安全全半角统一与误伤保护。
  * 3. 标题修复（行内标题、标题粘连正文、防误伤）。
- * 4. 段落修复（超长行分句分段、对话独立成段、无标点硬切）。
- * 5. 无标题自动分章。
- * 6. 编排统计、章节口径一致与二次精校幂等。
+ * 4. 句中换行合并（一句话内汉字之间的换行）。
+ * 5. 段落修复（超长行分句分段、对话独立成段、无标点硬切）。
+ * 6. 无标题自动分章。
+ * 7. 编排统计、章节口径一致与二次精校幂等。
  */
 
 import { buildChapterIndex } from '../src/services/common/parse/chapterIndexBuilder';
 import { generateChapters } from '../src/services/shelf/polish/generateChapters';
+import { joinSentenceLines } from '../src/services/shelf/polish/joinSentenceLines';
 import { normalizeText } from '../src/services/shelf/polish/normalizeText';
 import { normalizeWidth } from '../src/services/shelf/polish/normalizeWidth';
 import { polishText } from '../src/services/shelf/polish/polishText';
@@ -121,6 +123,62 @@ describe('repairHeadings', () => {
   });
 });
 
+describe('joinSentenceLines', () => {
+  test('一句话内汉字之间的换行被去掉', () => {
+    const result = joinSentenceLines('他轻轻\n的拿开被子。');
+    expect(result.text).toBe('他轻轻的拿开被子。');
+    expect(result.joinedLines).toBe(1);
+  });
+
+  test('连续多处断句可合并为完整一句', () => {
+    const result = joinSentenceLines('他轻轻\n的拿开\n被子。');
+    expect(result.text).toBe('他轻轻的拿开被子。');
+    expect(result.joinedLines).toBe(2);
+  });
+
+  test('上一行以标点结尾时不合并', () => {
+    const raw = '他走了。\n她来了。';
+    const result = joinSentenceLines(raw);
+    expect(result.text).toBe(raw);
+    expect(result.joinedLines).toBe(0);
+  });
+
+  test('空行两侧不合并', () => {
+    const raw = '他走了\n\n她来了。';
+    const result = joinSentenceLines(raw);
+    expect(result.text).toBe(raw);
+    expect(result.joinedLines).toBe(0);
+  });
+
+  test('标题行不参与合并（标题在前与标题在后都跳过）', () => {
+    const headingFirst = '第一章 开始\n正文内容';
+    const firstResult = joinSentenceLines(headingFirst);
+    expect(firstResult.text).toBe(headingFirst);
+    expect(firstResult.joinedLines).toBe(0);
+
+    const headingLast = '正文内容\n第二章 继续';
+    const lastResult = joinSentenceLines(headingLast);
+    expect(lastResult.text).toBe(headingLast);
+    expect(lastResult.joinedLines).toBe(0);
+  });
+
+  test('英数或引号边界不合并', () => {
+    const cases = ['The end\n第二行', '他轻轻\nABC', '他轻轻\n“的拿开被子。”'];
+    for (const raw of cases) {
+      const result = joinSentenceLines(raw);
+      expect(result.text).toBe(raw);
+      expect(result.joinedLines).toBe(0);
+    }
+  });
+
+  test('合并结果幂等：再执行一次不再有换行可去掉', () => {
+    const first = joinSentenceLines('他轻轻\n的拿开被子。');
+    const second = joinSentenceLines(first.text);
+    expect(second.text).toBe(first.text);
+    expect(second.joinedLines).toBe(0);
+  });
+});
+
 describe('repairParagraphs', () => {
   test('正常短段保持原样', () => {
     const raw = '第一段。\n第二段。';
@@ -210,6 +268,7 @@ describe('polishText', () => {
     expect(result.stats.chapterCount).toBe(2);
     expect(result.stats.insertedChapters).toBe(0);
     expect(result.stats.repairedHeadings).toBe(0);
+    expect(result.stats.joinedLines).toBe(0);
     expect(result.stats.splitParagraphs).toBe(0);
     expect(result.stats.normalizedWidths).toBe(0);
     expect(result.stats.totalChars).toBe(raw.replace(/\n/g, '').length);
@@ -252,6 +311,26 @@ describe('polishText', () => {
     expect(second.stats.splitParagraphs).toBe(0);
     expect(second.stats.normalizedWidths).toBe(0);
     expect(second.stats.chapterCount).toBe(first.stats.chapterCount);
+  });
+
+  test('句中换行在精校中被合并并计入统计，二次精校幂等', () => {
+    const raw = '第一章 开始\n他轻轻\n的拿开被子。';
+    const first = polishText(raw, '测试书');
+
+    expect(first.text).toBe('第一章 开始\n他轻轻的拿开被子。');
+    expect(first.stats.joinedLines).toBe(1);
+
+    const second = polishText(first.text, '测试书');
+    expect(second.text).toBe(first.text);
+    expect(second.stats.joinedLines).toBe(0);
+  });
+
+  test('可选项关闭时不合并句中换行', () => {
+    const raw = '第一章 开始\n他轻轻\n的拿开被子。';
+    const result = polishText(raw, '测试书', { mergeSentenceLines: false });
+
+    expect(result.text).toBe(raw);
+    expect(result.stats.joinedLines).toBe(0);
   });
 
   test('自动分章结果二次精校仍幂等', () => {

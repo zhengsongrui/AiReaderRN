@@ -17,6 +17,8 @@ export type PolishStats = {
   insertedChapters: number;
   /** 被拆成独立行的标题数量（标题粘连正文、行内标题） */
   repairedHeadings: number;
+  /** 一句话内汉字之间被去掉的换行符数量 */
+  joinedLines: number;
   /** 超长行拆分产生的额外段落数量 */
   splitParagraphs: number;
   /** 全角 / 半角统一替换的字符数量 */
@@ -27,6 +29,8 @@ export type PolishStats = {
 export type PolishOptions = {
   /** 中文语境下把 ... / 。。。 统一为 ……，默认开启 */
   normalizeEllipsis?: boolean;
+  /** 去掉一句话内汉字之间的换行符，默认开启 */
+  mergeSentenceLines?: boolean;
 };
 
 /** 纯函数精校产物 */
@@ -45,6 +49,12 @@ export type WidthNormalizeResult = {
 export type HeadingRepairResult = {
   text: string;
   repairedHeadings: number;
+};
+
+/** 句中换行合并结果：文本与去掉的换行数量 */
+export type LineJoinResult = {
+  text: string;
+  joinedLines: number;
 };
 
 /** 段落修复结果：文本与拆分出的额外段落数量 */

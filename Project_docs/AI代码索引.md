@@ -22,8 +22,10 @@
   npx tsc --noEmit
   npx eslint src
   npx jest --runInBand --silent
+  npm run build:apk
   ```
   修改 Kotlin 原生模块后需要重新安装 App：`npm run android`。
+- 自用 APK 打包：`npm run build:apk` = `cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a`，产物 `android/app/build/outputs/apk/release/app-release.apk`。签名来自 `android/keystore.properties`（`storeFile=release.keystore` 相对 `android/app/`）+ `android/app/release.keystore`，两者不入库；缺 properties 时 release 回退 debug 签名。详见 README「打包 release APK（个人安装）」。
 
 ## 2. 目录结构
 
@@ -34,6 +36,7 @@ AiReaderRN/
 ├── Project_docs/AI代码索引.md       # 本文件：AI 代码导航与实现索引
 ├── docs/                           # 外部语音服务接口文档
 ├── 上一版阅读器设计参考文档/        # 上一版 V2 设计/规格资料（历史参考）
+├── android/                        # 原生工程；个人发布签名 android/keystore.properties + app/release.keystore（均不入库）
 ├── android/app/src/main/java/com/aireaderrn/
 │   ├── MainApplication.kt          # 注册 TtsPackage
 │   └── tts/                        # TtsModule / TtsPlayerModule / TtsPackage
@@ -79,7 +82,7 @@ AiReaderRN/
 - 打开阅读：[`ShelfScreen.handleOpen`](../src/screens/ShelfScreen/index.tsx:39) 先 [`startBookParse()`](../src/services/common/bookParseStore.ts:176)，再跳转 `Reader`。
 - 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:22)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中「自动精校」已实现（另存新书），「AI精校」仍只关闭菜单。
 - 自动精校（纯代码，独立分支模块）：入口 [`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16) → 页面 Hook [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:18) → 服务 [`polishBookCopy`](../src/services/shelf/bookPolisher.ts:89)。源书只读，输出 `books/{原名}_精校版.txt`，重名经 [`getTargetPath`](../src/services/shelf/booksDir.ts:21) 追加序号；成功后启动新书解析并刷新书架。
-  - 规则流水线 [`polishText`](../src/services/shelf/polish/polishText.ts:22)：[`normalizeText`](../src/services/shelf/polish/normalizeText.ts:19)（BOM / 零宽 / 控制字符 / CRLF / 空白 / 空行）→ [`normalizeWidth`](../src/services/shelf/polish/normalizeWidth.ts:71)（全角字母数字转半角、中文语境半角标点转全角、省略号统一）→ [`repairHeadings`](../src/services/shelf/polish/repairHeadings.ts:135)（行内标题与粘连标题拆成独立行）→ [`repairParagraphs`](../src/services/shelf/polish/repairParagraphs.ts:72)（超长行复用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句，对话独立成段，无标点硬切）→ [`generateChapters`](../src/services/shelf/polish/generateChapters.ts:15)（无标题且超过 3000 字按段落切章插入 `第N章`）。
+  - 规则流水线 [`polishText`](../src/services/shelf/polish/polishText.ts:22)：[`normalizeText`](../src/services/shelf/polish/normalizeText.ts:19)（BOM / 零宽 / 控制字符 / CRLF / 空白 / 空行）→ [`normalizeWidth`](../src/services/shelf/polish/normalizeWidth.ts:71)（全角字母数字转半角、中文语境半角标点转全角、省略号统一）→ [`repairHeadings`](../src/services/shelf/polish/repairHeadings.ts:135)（行内标题与粘连标题拆成独立行）→ [`joinSentenceLines`](../src/services/shelf/polish/joinSentenceLines.ts:19)（一句话内汉字之间的换行符去掉；两侧任一是空行或标题行则跳过；可用 `options.mergeSentenceLines=false` 关闭）→ [`repairParagraphs`](../src/services/shelf/polish/repairParagraphs.ts:72)（超长行复用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句，对话独立成段，无标点硬切）→ [`generateChapters`](../src/services/shelf/polish/generateChapters.ts:15)（无标题且超过 3000 字按段落切章插入 `第N章`）。顺序约束：`joinSentenceLines` 必须在 `repairParagraphs` 之前，合并出的超长行由其按句标点重分段，才能保持「每段 ≤ 200 字」与二次精校幂等。
   - 阈值与标题规则集中在 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)；标题判定 [`headingRules.ts`](../src/services/shelf/polish/headingRules.ts:10) 与解析器同口径；类型见 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:1)。
   - 不变量：源书只读、不写数据库、不改解析与阅读链路；新书统一 UTF-8 无 BOM / LF；先空文件再 64KB 分块追加，失败只清理目标半成品；规则确定且二次精校幂等。
   - 测试相关：[`textPolish.test.ts`](../__tests__/textPolish.test.ts:1)、[`bookPolisher.test.ts`](../__tests__/bookPolisher.test.ts:1)。
@@ -307,7 +310,8 @@ AiReaderRN/
 
 ### 修改自动精校规则
 
-- 规则与阈值：`src/services/shelf/polish/` 下的 `normalizeText` / `normalizeWidth` / `repairHeadings` / `repairParagraphs` / `generateChapters`，阈值与标题正则改 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)。
+- 规则与阈值：`src/services/shelf/polish/` 下的 `normalizeText` / `normalizeWidth` / `repairHeadings` / `joinSentenceLines` / `repairParagraphs` / `generateChapters`，阈值与标题正则改 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)。
+- 统计字段（`repairedHeadings` / `joinedLines` / `splitParagraphs` / `normalizedWidths`）定义在 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:11)，由各规则返回、在 [`polishText`](../src/services/shelf/polish/polishText.ts:22) 汇总。
 - 标题规则必须与解析器 [`chapterIndexBuilder.ts`](../src/services/common/parse/chapterIndexBuilder.ts:16) 同口径；改标题正则后回归 `textPolish.test.ts` 与 `bookParser.test.ts`。
 - IO 与命名在 [`bookPolisher.ts`](../src/services/shelf/bookPolisher.ts:89)（只写新文件），页面编排在 [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:18)，入口在 `BookMoreSheet` / `ShelfScreen`。
 

@@ -55,6 +55,17 @@ react {
 }
 
 /**
+ * 发布签名配置：从 android/keystore.properties 读取（该文件与 release.keystore 均不入库）。
+ * 文件不存在时（如新克隆仓库 / 另一台机器未拷密钥），release 回退为 debug 签名，构建不会失败。
+ */
+def keystorePropsFile = rootProject.file("keystore.properties")
+def keystoreProps = new Properties()
+def hasReleaseKeystore = keystorePropsFile.exists()
+if (hasReleaseKeystore) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+/**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
 def enableProguardInReleaseBuilds = false
@@ -92,15 +103,23 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // 专用发布签名（个人自用）：四个字段全部来自 android/keystore.properties
+        release {
+            if (hasReleaseKeystore) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // 有 android/keystore.properties 时用专用发布签名；缺失时回退 debug 签名，保证本机可直接打包
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
