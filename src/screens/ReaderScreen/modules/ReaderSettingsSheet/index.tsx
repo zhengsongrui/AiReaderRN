@@ -2,8 +2,9 @@
  * 阅读页 · 阅读设置底部弹窗
  *
  * - 载体：RN 内置 Modal，半透明遮罩 + 底部卡片，点击遮罩或“完成”关闭。
- * - 七项设置：背景色、背景透明度、字体大小、字体粗细、字体颜色、行间距、段间距。
+ * - 八项设置：背景色、壁纸、背景透明度、字体大小、字体粗细、字体颜色、行间距、段间距。
  * - 颜色用预置色板点选，数值项用 −/+ 档位按钮，字重用常规 / 加粗两档按钮，不引入原生滑杆依赖。
+ * - 壁纸行只展示已启用壁纸（拖动排序），末尾齿轮跳设置页壁纸管理；启用 / 删除只在设置页做。
  * - 修改即时抛给阅读页生效；持久化由 useReaderSettings 负责，本组件不碰数据库。
  */
 
@@ -29,6 +30,7 @@ import {
   PARAGRAPH_SPACING_STEP,
 } from '../../../../services/reader/readerStyle.constants';
 import type { ReaderSettingsSheetProps } from '../../types/readerSettings.types';
+import WallpaperSortRow from './WallpaperSortRow';
 import { styles } from './styles';
 
 /** 色板行属性 */
@@ -134,7 +136,10 @@ function StepperRow({
 function ReaderSettingsSheet({
   visible,
   settings,
+  wallpapers,
   onChange,
+  onReorderWallpapers,
+  onOpenWallpaperManager,
   onClose,
 }: ReaderSettingsSheetProps) {
   // 底部安全区：避免最后一行被 Android 导航栏 / iOS 手势条压住
@@ -172,6 +177,13 @@ function ReaderSettingsSheet({
             colors={BACKGROUND_COLORS}
             value={settings.backgroundColor}
             onSelect={backgroundColor => onChange({ backgroundColor })}
+          />
+
+          {/* 壁纸：已启用壁纸缩略图，横向拖拽排序 + 末尾设置入口 */}
+          <WallpaperSortRow
+            wallpapers={wallpapers}
+            onReorder={onReorderWallpapers}
+            onOpenSettings={onOpenWallpaperManager}
           />
 
           {/* 背景透明度：30% - 100%，步长 10% */}

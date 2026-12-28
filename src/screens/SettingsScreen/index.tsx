@@ -2,36 +2,51 @@
  * 系统设置页
  *
  * - 独立页面：从书架页右上角或阅读页顶栏右上角进入。
- * - 顶部返回 + 标题，下方 tab 栏；当前有「听书设置」与「缓存管理」两个 tab，后续可追加。
- * - 本文件只做页面骨架与 tab 切换，具体设置项放在 ListenSettingsTab / CacheManagerTab 模块。
+ * - 顶部返回 + 标题，下方 tab 栏；当前有「听书设置」「缓存管理」「壁纸管理」三个 tab，后续可追加。
+ * - 本文件只做页面骨架与 tab 切换，具体设置项放在 ListenSettingsTab / CacheManagerTab / WallpaperManagerTab 模块。
+ * - 路由参数可指定初始 tab：阅读设置弹窗的「壁纸设置」入口直达壁纸管理。
  */
 
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { RootStackParamList } from '../../navigation/types/navigation.types';
+import type {
+  RootStackParamList,
+  SettingsTabKey,
+} from '../../navigation/types/navigation.types';
 import CacheManagerTab from './modules/CacheManagerTab';
 import ListenSettingsTab from './modules/ListenSettingsTab';
+import WallpaperManagerTab from './modules/WallpaperManagerTab';
 import { styles } from './styles';
 
-/** 设置页 tab 清单：听书设置 / 缓存管理，后续 tab 直接追加到此数组 */
-const SETTINGS_TABS = [
+/** 设置页 tab 清单：key 复用路由参数 SettingsTabKey，后续 tab 直接追加到此数组 */
+const SETTINGS_TABS: ReadonlyArray<{ key: SettingsTabKey; label: string }> = [
   { key: 'listen', label: '听书设置' },
   { key: 'cache', label: '缓存管理' },
-] as const;
-
-/** 设置页 tab 标识：从清单推导，新增 tab 自动扩展 */
-type SettingsTabKey = (typeof SETTINGS_TABS)[number]['key'];
+  { key: 'wallpaper', label: '壁纸管理' },
+];
 
 /** 系统设置页：返回 + tab 栏 + 当前 tab 内容 */
 function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const [activeTab, setActiveTab] = useState<SettingsTabKey>('listen');
+  const route = useRoute<RouteProp<RootStackParamList, 'Settings'>>();
+  // 初始 tab 可由路由参数指定（如阅读设置弹窗的壁纸设置入口直达壁纸管理）
+  const [activeTab, setActiveTab] = useState<SettingsTabKey>(
+    route.params?.tab ?? 'listen',
+  );
+
+  // 携带 tab 参数再次跳转时同步切换：页面可能已在栈中，state 不会重新初始化
+  useEffect(() => {
+    if (route.params?.tab) {
+      setActiveTab(route.params.tab);
+    }
+  }, [route.params?.tab]);
 
   return (
     <View style={styles.screen}>
@@ -70,10 +85,11 @@ function SettingsScreen() {
         })}
       </View>
 
-      {/* 内容区：听书设置 / 缓存管理 */}
+      {/* 内容区：听书设置 / 缓存管理 / 壁纸管理 */}
       <View style={styles.content}>
         {activeTab === 'listen' ? <ListenSettingsTab /> : null}
         {activeTab === 'cache' ? <CacheManagerTab /> : null}
+        {activeTab === 'wallpaper' ? <WallpaperManagerTab /> : null}
       </View>
     </View>
   );

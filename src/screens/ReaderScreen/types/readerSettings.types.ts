@@ -6,6 +6,7 @@
  */
 
 import type { ReaderSettings } from '../../../types/reader.types';
+import type { WallpaperItem } from '../../../types/wallpaper.types';
 
 /** 阅读外观设置 Hook 返回值 */
 export type ReaderSettingsResult = {
@@ -21,8 +22,14 @@ export type ReaderSettingsSheetProps = {
   visible: boolean;
   /** 当前生效设置，弹窗按它展示选中态 */
   settings: ReaderSettings;
+  /** 已启用壁纸：按阅读页展示顺序，弹窗只做拖拽排序 */
+  wallpapers: WallpaperItem[];
   /** 修改某项设置：只传变化的字段 */
   onChange: (patch: Partial<ReaderSettings>) => void;
+  /** 保存拖拽后的已启用壁纸顺序（传新的 id 顺序） */
+  onReorderWallpapers: (orderedEnabledIds: number[]) => void;
+  /** 前往设置页壁纸管理 */
+  onOpenWallpaperManager: () => void;
   /** 关闭弹窗 */
   onClose: () => void;
 };

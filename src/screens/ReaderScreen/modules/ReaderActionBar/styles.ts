@@ -2,9 +2,8 @@
  * 底部操作栏样式
  *
  * - 浮层贴住屏幕左、右、下三边，不再留左右与底部间距。
- * - 主栏为深色底栏，五个入口等分并带图标；更多面板紧贴主栏顶部，同一底色。
- * - 主栏与更多面板视为同一个模块：圆角只出现在模块最外层（顶部），
- *   两者之间用一条发丝横向分割线区分，模块底部为直角。
+ * - 主栏为深色底栏，固定两行：上行两等分入口，下行三等分入口。
+ * - 主栏就是模块最外层：顶部圆角、行间发丝分割线，底部铺满安全区。
  */
 
 import { StyleSheet } from 'react-native';
@@ -22,23 +21,23 @@ export const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  // 主栏：四等分按钮的深色底栏；自身不带圆角，避免和更多面板叠出两层卡片
+  // 主栏：两行入口的深色底栏，顶部两角圆角，底部直角
   bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingTop: 6,
     paddingHorizontal: 4,
     backgroundColor: PILL_COLOR,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
     // 阴影用于和正文区分层级；贴底后只需向上投影
     elevation: 12,
   },
-  // 更多面板收起时，主栏就是模块最上层，由它提供顶部圆角
-  barTopRounded: {
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+  // 单行容器：入口横向等分
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  // 更多面板展开时：主栏顶部一条发丝分割线，形成上下两块的分界，整体仍是一个模块
-  barDivider: {
+  // 行间分割线：发丝横线，区分上下两行入口
+  rowDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: DIVIDER_COLOR,
   },
@@ -66,21 +65,5 @@ export const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 13,
     color: '#F2F3F5',
-  },
-  // 更多面板：紧贴主栏顶部，无外边距，顶部两角圆角
-  more: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
-    backgroundColor: PILL_COLOR,
-  },
-  // 更多面板中的单个按钮：平分宽度，与主栏按钮同高
-  moreItem: {
-    flex: 1,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
   },
 });

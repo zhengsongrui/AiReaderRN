@@ -8,11 +8,15 @@
 
 import type { ShelfBook } from '../../types/book.types';
 
-/** 根栈路由：书架（无参数）、阅读页（带一本书）、设置页与音频管理页（带一本书） */
+/** 设置页 tab 标识：听书设置 / 缓存管理 / 壁纸管理，路由参数与设置页共用同一份定义 */
+export type SettingsTabKey = 'listen' | 'cache' | 'wallpaper';
+
+/** 根栈路由：书架（无参数）、阅读页（带一本书）、设置页（可带初始 tab）与音频管理页（带一本书） */
 export type RootStackParamList = {
   Shelf: undefined;
   Reader: { book: ShelfBook };
-  Settings: undefined;
+  /** 设置页：tab 指定打开时直接切到该 tab（阅读设置弹窗的壁纸设置入口用）；不传保持页面当前 tab */
+  Settings: { tab?: SettingsTabKey } | undefined;
   /** 音频管理页：阅读页「音频下载」入口与设置页「缓存管理」入口都带同一本书进入 */
   AudioManager: { book: ShelfBook };
 };

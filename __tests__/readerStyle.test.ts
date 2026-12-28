@@ -1,12 +1,13 @@
 /**
  * 阅读外观工具函数单元测试
  *
- * 覆盖：背景色与白色混合、档位取整夹取、正文样式映射。
+ * 覆盖：背景色与白色混合、半透明色罩、档位取整夹取、正文样式映射。
  */
 
 import {
   stepValue,
   getReaderBackground,
+  getReaderScrimColor,
   getReaderTextStyle,
 } from '../src/services/reader/readerStyle';
 import { DEFAULT_READER_SETTINGS } from '../src/services/reader/readerStyle.constants';
@@ -32,6 +33,29 @@ test('背景色按透明度与白色混合成实色', () => {
       backgroundOpacity: 2,
     }),
   ).toBe('rgb(0, 0, 0)');
+});
+
+test('半透明色罩返回带透明度的 rgba，透明度越低壁纸越清晰', () => {
+  // 默认不透明：alpha 为 1
+  expect(getReaderScrimColor(DEFAULT_READER_SETTINGS)).toBe(
+    'rgba(245, 239, 224, 1)',
+  );
+  // 30% 不透明度：保留原始颜色通道，只降 alpha
+  expect(
+    getReaderScrimColor({
+      ...DEFAULT_READER_SETTINGS,
+      backgroundColor: '#000000',
+      backgroundOpacity: 0.3,
+    }),
+  ).toBe('rgba(0, 0, 0, 0.3)');
+  // 越界透明度夹取到 0-1
+  expect(
+    getReaderScrimColor({
+      ...DEFAULT_READER_SETTINGS,
+      backgroundColor: '#000000',
+      backgroundOpacity: -1,
+    }),
+  ).toBe('rgba(0, 0, 0, 0)');
 });
 
 test('stepValue 按步长取整并夹取边界', () => {

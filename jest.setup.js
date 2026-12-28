@@ -9,7 +9,15 @@
 jest.mock('@react-native-documents/picker', () => ({
   __esModule: true,
   pick: jest.fn(),
-  types: { plainText: 'text/plain' },
+  // 壁纸导入把相册 content:// 转成本地副本
+  keepLocalCopy: jest.fn(async ({ files }) =>
+    files.map(file => ({
+      status: 'success',
+      sourceUri: file.uri,
+      localUri: `file:///mock/cache/${file.fileName}`,
+    })),
+  ),
+  types: { plainText: 'text/plain', images: 'image/*' },
   errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
   isErrorWithCode: jest.fn(() => false),
 }));

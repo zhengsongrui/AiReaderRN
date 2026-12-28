@@ -14,7 +14,7 @@
 
 - 形态：React Native 0.87.1 + React 19 + TypeScript，Android 端本地 TXT 小说阅读与听书应用。
 - 核心依赖：`@op-engineering/op-sqlite`（数据库）、`react-native-blob-util`（文件与下载）、`@react-native-documents/picker`（选文件）、`@react-navigation/native-stack`（路由）、`@callstack/slider`（滑块）、`react-native-svg`（图标）。
-- 应用入口：[`App.tsx`](../App.tsx:28)，根栈有 `Shelf` / `Reader` / `Settings` / `AudioManager` 四页，路由参数见 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:12)。
+- 应用入口：[`App.tsx`](../App.tsx:28)，根栈有 `Shelf` / `Reader` / `Settings` / `AudioManager` 四页，路由参数见 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:15)（`Settings` 可带 `tab` 初始 tab，`SettingsTabKey` 定义在同文件）。
 - 启动初始化：[`appInit.ts`](../src/services/common/appInit.ts:20) → [`getDb()`](../src/db/index.ts:23)（打开数据库并迁移）→ [`ensureReaderSettings()`](../src/db/readerSettingsRepo.ts:93) → [`ensureListenSettingsDefaults()`](../src/services/common/listenSettings.ts) + [`loadListenSettings()`](../src/services/common/listenSettings.ts) → [`clearPlaybackCaches()`](../src/services/reader/tts/playbackCache.ts)（清空播放缓存目录，下载音频不受影响）。初始化幂等，失败不缓存。
 - 平台边界：系统 TTS 与本地音频播放的原生模块只在 Android 实现；iOS 工程目录存在，但没有对应 TTS/播放器原生实现。
 - 常用命令：
@@ -47,13 +47,13 @@ AiReaderRN/
     ├── screens/                    # 页面：仅放页面装配、页面专属 Hook/组件/类型
     │   ├── ShelfScreen/            # 书架页
     │   ├── ReaderScreen/           # 阅读页
-    │   ├── SettingsScreen/         # 设置页：听书设置 + 缓存管理 tab
+    │   ├── SettingsScreen/         # 设置页：听书设置 + 缓存管理 + 壁纸管理 tab
     │   └── AudioManagerScreen/     # 音频管理页：章节 / 句子下载与队列控制
     ├── theme/                      # 全局主题配色：colors.ts 导出 BRAND_COLORS（绿白主题）
     ├── services/                   # 不依赖 React 的业务逻辑，按使用场景归档
     │   ├── audio/                  # 音频下载：路径、下载队列、音频库（下载 / 删除 / 试听）
     │   ├── common/                 # 多场景共用：书键、解析状态、设置、流式解析
-    │   ├── reader/                 # 阅读页：排版、锚点、书签、外观、听书与 TTS
+    │   ├── reader/                 # 阅读页：排版、锚点、书签、外观与壁纸、听书与 TTS
     │   ├── settings/               # 设置页：音色缓存与音色响应解析
     │   └── shelf/                  # 书架：扫描、导入、删除、自动精校（polish/）、文件工具
     └── types/                      # 跨业务公共类型（.types.ts）
@@ -67,6 +67,7 @@ AiReaderRN/
 - `src/theme/`：全局主题配色，[`colors.ts`](../src/theme/colors.ts:1) 导出的 `BRAND_COLORS` 是主题绿唯一来源；页面样式与常量引用 token，不写死品牌色十六进制值。
 - `src/types/*.types.ts`：只放跨业务类型；页面专属类型放页面 `types/`，业务内部类型放业务目录的 `types/`。
 - 常量统一使用 `.constants.ts` 后缀，如 [`footer.constants.ts`](../src/screens/ReaderScreen/modules/ReaderFooter/footer.constants.ts:1)、[`readerStyle.constants.ts`](../src/services/reader/readerStyle.constants.ts:1)、[`listenSettings.constants.ts`](../src/services/common/listenSettings.constants.ts:1)。
+- 阅读壁纸归档：`src/services/reader/wallpaper/` 归 `reader/` 而非 `common/`——壁纸是阅读外观资源，设置页只是它的管理入口；目录内按职责四个文件：`wallpaperPaths`（目录 / 路径 / URI / 文件名）、`wallpaperRules`（排布与顺序纯函数）、`wallpaperImporter`（选图与导入）、`wallpaperStore`（公共状态）。
 
 ## 3. 功能到代码速查
 
@@ -107,15 +108,15 @@ AiReaderRN/
 
 ### 3.3 阅读页：正文排版、翻章、目录与浮层
 
-- 页面装配中心：[`ReaderScreen`](../src/screens/ReaderScreen/index.tsx:87)。页面负责组合各 Hook 与展示组件，业务逻辑在 services 与 hooks 中。
+- 页面装配中心：[`ReaderScreen`](../src/screens/ReaderScreen/index.tsx:92)。页面负责组合各 Hook 与展示组件，业务逻辑在 services 与 hooks 中；背景分层为「白底 → 壁纸层 → 半透明色罩 → 正文」（壁纸见 3.11）。
 - 正文加载与排版：[`useChapterContent`](../src/screens/ReaderScreen/hooks/useChapterContent.ts:25) → [`readChapterText`](../src/services/reader/chapterReader.ts:78) → [`layoutChapter`](../src/services/reader/chapterLayout.ts:181)。`layoutChapter` 先用 [`splitParagraphs`](../src/services/reader/chapterLayout.ts:56) 分段，再用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句；排版由 [`chapterLayoutCache.ts`](../src/services/reader/chapterLayoutCache.ts:34) 按 `bookId + chapterStart` 缓存最近一章，阅读页与听书播放器共用。
 - 正文渲染：[`ReaderBody`](../src/screens/ReaderScreen/modules/ReaderBody/index.tsx:20) 渲染 `FlatList`，[`ReaderParagraph`](../src/screens/ReaderScreen/modules/ReaderParagraph/index.tsx:19) 按句渲染并处理朗读高亮、书签高亮与下划线。
 - 滚动与定位：[`useBodyScroll`](../src/screens/ReaderScreen/hooks/useBodyScroll.ts:33) 提供 `scrollToParagraph` / `scrollToTop` / `scrollToIndexFailed` 估算偏移与有限重试；[`useReaderScrollbar`](../src/screens/ReaderScreen/hooks/useReaderScrollbar.ts:26) + [`ReaderScrollbar`](../src/screens/ReaderScreen/modules/ReaderScrollbar/index.tsx:18) 显示常显滚动条；[`estimateChapterContentHeight`](../src/services/reader/readerScrollMetrics.ts:68) 估算内容高度。
 - 浮层与手势：[`useReaderChrome`](../src/screens/ReaderScreen/hooks/useReaderChrome.ts:26) 控制顶栏/翻章栏显隐，[`useSlideVisibility`](../src/screens/ReaderScreen/hooks/useSlideVisibility.ts:21) 做滑入滑出动画，[`useBodyTapGesture`](../src/screens/ReaderScreen/hooks/useBodyTapGesture.ts:25) 区分点击正文与滚动。
 - 页面模块：
-  - [`ReaderHeader`](../src/screens/ReaderScreen/modules/ReaderHeader/index.tsx:16)、[`ReaderFooter`](../src/screens/ReaderScreen/modules/ReaderFooter/index.tsx:15)、[`ReaderHint`](../src/screens/ReaderScreen/modules/ReaderHint/index.tsx:27)、[`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:27)。
+  - [`ReaderHeader`](../src/screens/ReaderScreen/modules/ReaderHeader/index.tsx:16)、[`ReaderFooter`](../src/screens/ReaderScreen/modules/ReaderFooter/index.tsx:15)、[`ReaderHint`](../src/screens/ReaderScreen/modules/ReaderHint/index.tsx:27)、[`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52)。
   - [`ReaderDrawer`](../src/screens/ReaderScreen/modules/ReaderDrawer/index.tsx:49)，内含 [`CatalogTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/CatalogTab.tsx:28) 与 [`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:15)。
-  - [`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:134) 负责阅读外观弹窗；[`ReaderListenButton`](../src/screens/ReaderScreen/modules/ReaderListenButton/index.tsx:19) 与 [`ReaderListenSheet`](../src/screens/ReaderScreen/modules/ReaderListenSheet/index.tsx:19) 负责听书悬浮按钮与暂停设置栏。
+  - [`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:136) 负责阅读外观弹窗（含壁纸排序行）；[`ReaderListenButton`](../src/screens/ReaderScreen/modules/ReaderListenButton/index.tsx:19) 与 [`ReaderListenSheet`](../src/screens/ReaderScreen/modules/ReaderListenSheet/index.tsx:19) 负责听书悬浮按钮与暂停设置栏。
 - 章节跳转与目录/书签编排：[`useReaderNavigation`](../src/screens/ReaderScreen/hooks/useReaderNavigation.ts:21) 统一“目录 / 上一章 / 下一章 / 书签跳转”，跳章统一从章首开始；[`useBookmarks`](../src/screens/ReaderScreen/hooks/useBookmarks.ts:35) 负责书签读写状态。
 - 页面专属类型：`readerChrome.types.ts`（顶栏/翻章栏/空态）、`readerDrawer.types.ts`（抽屉/目录/书签 tab）、`readerBody.types.ts`、`readerNavigation.types.ts` 等；类型按业务拆分，不按 hooks/components 分层。
 - 测试相关：[`chapterLayout.test.ts`](../__tests__/chapterLayout.test.ts)、[`readerScrollMetrics.test.ts`](../__tests__/readerScrollMetrics.test.ts)。
@@ -133,7 +134,7 @@ AiReaderRN/
 
 - 数据读写：[`useBookmarks`](../src/screens/ReaderScreen/hooks/useBookmarks.ts:35) → [`bookmarkRepo.ts`](../src/db/bookmarkRepo.ts:16)（`listBookmarks` / [`addBookmark`](../src/db/bookmarkRepo.ts:37) / [`removeBookmark`](../src/db/bookmarkRepo.ts:58)）。
 - 摘录：[`createBookmarkExcerpt()`](../src/services/reader/bookmarkText.ts:16) 截取最多 60 字，与章节标题一起作为收藏时快照，书签列表不读正文。
-- 交互：点正文呼出 [`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:27) 添加/取消当前书签；当前句口径是“可视区顶部段落的起始句”，与进度锚点同源。[`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:15) 支持跳转与二次确认删除；跳转复用 [`useReadingRestore.jumpToAnchor`](../src/screens/ReaderScreen/hooks/useReadingRestore.ts:64) 并写入进度。
+- 交互：点正文呼出 [`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52) 添加/取消当前书签；当前句口径是“可视区顶部段落的起始句”，与进度锚点同源。[`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:15) 支持跳转与二次确认删除；跳转复用 [`useReadingRestore.jumpToAnchor`](../src/screens/ReaderScreen/hooks/useReadingRestore.ts:64) 并写入进度。
 - 样式：已收藏句下划线、书签跳转高亮、朗读高亮都在 [`ReaderParagraph`](../src/screens/ReaderScreen/modules/ReaderParagraph/index.tsx:19) / 其 `styles.ts` 中处理。
 - 限制：当前不支持段落中间的精确句选中收藏（点句选中 V09 未实现）。
 - 测试相关：[`bookmarkRepo.test.ts`](../__tests__/bookmarkRepo.test.ts)、[`bookmarkText.test.ts`](../__tests__/bookmarkText.test.ts)。
@@ -142,9 +143,9 @@ AiReaderRN/
 
 - 状态与落盘：[`useReaderSettings`](../src/screens/ReaderScreen/hooks/useReaderSettings.ts:24) 持有全局单份设置，更新后通过 [`useDebouncedSave`](../src/screens/ReaderScreen/hooks/useDebouncedSave.ts:27) 去抖 300ms 调 [`saveReaderSettings`](../src/db/readerSettingsRepo.ts:82)；启动时由 `appInit` 写入默认值。
 - 默认值与取值范围：[`readerStyle.constants.ts`](../src/services/reader/readerStyle.constants.ts:17)（背景/字体色板、字体粗细档位、字号/行高/段距/透明度范围）。
-- 样式计算：[`readerStyle.ts`](../src/services/reader/readerStyle.ts:55) 的 `getReaderBackground`（透明度与白色混合）与 [`getReaderTextStyle`](../src/services/reader/readerStyle.ts:69)（字号、行高、段距、字体色与粗细）；数值步进由 [`stepValue()`](../src/services/reader/readerStyle.ts:21) 统一夹取。
+- 样式计算：[`readerStyle.ts`](../src/services/reader/readerStyle.ts:56) 的 `getReaderBackground`（颜色按透明度与白色混合成实色，用作顶栏 / 翻章栏遮挡底色）、[`getReaderScrimColor`](../src/services/reader/readerStyle.ts:71)（`rgba` 半透明色罩，叠在壁纸之上、正文之下）与 [`getReaderTextStyle`](../src/services/reader/readerStyle.ts:82)（字号、行高、段距、字体色与粗细）；数值步进由 [`stepValue()`](../src/services/reader/readerStyle.ts:21) 统一夹取。无壁纸时白底 + 色罩与实色混合结果一致，透明度越低越能透出壁纸。
 - 持久化：[`readerSettingsRepo.ts`](../src/db/readerSettingsRepo.ts:57) 的 `reader_settings` 表，主键 `id = 1` 的全局单行；字段见迁移 v5、v6。
-- 页面：[`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:134)，内部 `ColorRow` 与 `StepperRow` 复用；步进逻辑集中在 `StepperRow`，不再为每个字段写单独 step 函数。
+- 页面：[`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:136) 八项设置（背景色、壁纸、背景透明度、字体大小、字体粗细、字体颜色、行间距、段间距），内部 `ColorRow`、`StepperRow` 与 `WallpaperSortRow` 复用；步进逻辑集中在 `StepperRow`，不再为每个字段写单独 step 函数。
 - 测试相关：[`readerStyle.test.ts`](../__tests__/readerStyle.test.ts)、[`readerSettingsRepo.test.ts`](../__tests__/readerSettingsRepo.test.ts)。
 
 ### 3.7 听书模式与独立播放器
@@ -198,7 +199,7 @@ AiReaderRN/
 - 设置状态：[`listenSettings.ts`](../src/services/common/listenSettings.ts:1) 是内存单例 + 订阅；默认值/引擎清单在 [`listenSettings.constants.ts`](../src/services/common/listenSettings.constants.ts:32)，默认 `DEFAULT_LISTEN_SETTINGS` 在 [`listenSettings.constants.ts`](../src/services/common/listenSettings.constants.ts:42)。
 - 参数规整：`clampTtsSpeed` / `formatTtsSpeed` / `clampTtsPrefetchCount` / `formatTtsPrefetchCount`，以及按引擎取语速/预取数的 `getEngineSpeed`、`engineSpeedPatch`、`getEnginePrefetchCount` 均在 [`listenSettings.ts`](../src/services/common/listenSettings.ts:26)。语气 TTS 的浓度、模式、八维向量规整在 [`emotionTtsSettings.ts`](../src/services/common/emotionTtsSettings.ts:39)。
 - 设置持久化：[`listenSettingsRepo.ts`](../src/db/listenSettingsRepo.ts:21) 的 `listen_settings` 表，主键 `id = 1` 的全局单行，各引擎字段平铺；[`loadListenSettingsRecord`](../src/db/listenSettingsRepo.ts:80)、[`saveListenSettingsRecord`](../src/db/listenSettingsRepo.ts:114)、[`ensureListenSettingsRecord`](../src/db/listenSettingsRepo.ts:122)。
-- 设置页入口：[`SettingsScreen`](../src/screens/SettingsScreen/index.tsx:26) → [`ListenSettingsTab`](../src/screens/SettingsScreen/modules/ListenSettingsTab/index.tsx:31)：
+- 设置页入口：[`SettingsScreen`](../src/screens/SettingsScreen/index.tsx:34) → [`ListenSettingsTab`](../src/screens/SettingsScreen/modules/ListenSettingsTab/index.tsx:31)（壁纸管理 tab 见 3.11）：
   - 外层负责引擎选择、试听状态、试听序号防竞态、离开页面停止试听；试听通过 `ttsClient.speakText(PREVIEW_TEXT)`。
   - CloneTTS 表单：[`CloneTtsForm.tsx`](../src/screens/SettingsScreen/modules/ListenSettingsTab/clonetts/CloneTtsForm.tsx:50)，读取 `GET {baseUrl}/api/voices`，音色解析 [`parseCloneTtsVoices`](../src/services/settings/ttsVoiceParsers.ts:12)。
   - 语气 TTS 表单：[`EmotionTtsForm.tsx`](../src/screens/SettingsScreen/modules/ListenSettingsTab/emotiontts/EmotionTtsForm.tsx:63)，读取 `GET {baseUrl}/voices`，音色解析 [`parseEmotionTtsVoices`](../src/services/settings/ttsVoiceParsers.ts:32)，模式选项与维度标签在 [`emotionTts.constants.ts`](../src/screens/SettingsScreen/modules/ListenSettingsTab/emotiontts/emotionTts.constants.ts:10)。
@@ -226,14 +227,27 @@ AiReaderRN/
   - 章节总句数按需计算：章节行渲染 / 展开 / 发起下载时请求，`useAudioManager` 内串行排版；`snapshot.revision` 变化时刷新已下载记录。
   - [`AudioChapterItem`](../src/screens/AudioManagerScreen/modules/AudioChapterItem.tsx)：章节行与句子行的展示与动作按钮；`AudioManagerScreen/types/audioManager.types.ts` 定义操作集合与行属性。
   - 图标、勾选框与配色：图标统一走 [`ActionIcon`](../src/components/ActionIcon/index.tsx)（资源在 `src/assets/icons/`，文件名英文语义名且不写死 `fill`）；勾选框用 [`Checkbox`](../src/screens/AudioManagerScreen/modules/Checkbox.tsx)；本页配色 token 集中在 [`styles.ts`](../src/screens/AudioManagerScreen/styles.ts) 顶部 `PAGE_COLORS`，绿色引用 [`BRAND_COLORS`](../src/theme/colors.ts:12)（主色 `#10B981` 填充、`PRIMARY_TEXT #059669` 文字与图标）。
-  - 入口：[`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:27)「更多」面板第一项改为「音频下载」，回调 `onPressAudioDownload` 跳 `AudioManager`；设置页 [`CacheManagerTab`](../src/screens/SettingsScreen/modules/CacheManagerTab/index.tsx) 按书展示占用与句数，支持清空单本 / 全部与进入该书音频管理页。
+  - 入口：[`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52) 固定两行布局（上行：听书 / 音频下载；下行：目录 / 书签 / 设置），上行「音频下载」回调 `onPressAudioDownload` 跳 `AudioManager`；原「更多」面板与「精校」示例入口已移除。设置页 [`CacheManagerTab`](../src/screens/SettingsScreen/modules/CacheManagerTab/index.tsx) 按书展示占用与句数，支持清空单本 / 全部与进入该书音频管理页。
   - 听书设置 UI：`ListenSettingsTab` 增加「音频播放」提示分支；`ReaderListenSheet` 在 `supportsTtsSpeed` 为 false 时显示「音频播放不支持语速调整」。
 - 限制：书籍重新解析导致 `chapterStart` 变化后，旧下载记录成为失效数据（仍计入占用空间），可用「删除本章 / 清空本书 / 设置页全部清空」清理；下载队列串行，不提供并发调节。
 - 测试相关：[`audioPaths.test.ts`](../__tests__/audioPaths.test.ts)、[`audioFetch.test.ts`](../__tests__/audioFetch.test.ts)、[`ttsPlayerNative.test.ts`](../__tests__/ttsPlayerNative.test.ts)、[`audioFileEngine.test.ts`](../__tests__/audioFileEngine.test.ts)、[`audioDownloadRepo.test.ts`](../__tests__/audioDownloadRepo.test.ts)、[`audioDownloadQueue.test.ts`](../__tests__/audioDownloadQueue.test.ts)。
 
+### 3.11 阅读背景壁纸（上传 / 启用 / 排序 / 阅读页展示）
+
+- 数据与文件：`wallpapers` 表（迁移 v12，见 §4）+ 私有目录 `DocumentDir/wallpapers/`（[`wallpaperPaths.ts`](../src/services/reader/wallpaper/wallpaperPaths.ts:12)，`WALLPAPERS_DIR` / `ensureWallpapersDir` / `getWallpaperPath` / `getWallpaperUri` / `buildWallpaperFileName` / `deleteWallpaperFile`）。库里只存 `file_name`，绝对路径与 `file://` URI 现场推导（iOS 沙盒路径会变）；`width/height` 存原图像素尺寸，阅读页据此按屏宽等比换算展示高度。
+- 仓储：[`wallpaperRepo.ts`](../src/db/wallpaperRepo.ts:13)：`listWallpapers`（`ORDER BY sort_order ASC, id ASC`）、[`insertWallpaper`](../src/db/wallpaperRepo.ts:36)（取当前最大排序值 +1，默认未启用）、`setWallpaperEnabled`、`deleteWallpaper`、`updateWallpaperSortOrders`（二维参数批量写排序值）。
+- 导入：[`pickWallpaperImages`](../src/services/reader/wallpaper/wallpaperImporter.ts:31) 用 `@react-native-documents/picker` 的 `types.images` + `allowMultiSelection`，取消返回 `null`；[`pickAndImportWallpapers`](../src/services/reader/wallpaper/wallpaperImporter.ts:130) 串行 `keepLocalCopy` → `fs.cp` 到私有目录 → `Image.getSize` 取宽高 → 入库，单张失败清理产物并计入失败数；扩展名解析 [`resolveWallpaperExtension`](../src/services/reader/wallpaper/wallpaperImporter.ts:51)（文件名后缀优先 → MIME 推导，jpeg 归一 jpg → 回落 jpg）。不压缩图片、不新增原生依赖；缩略图用 `resizeMode="cover"` + `resizeMethod="resize"` 控制解码内存。
+- 公共状态：[`wallpaperStore.ts`](../src/services/reader/wallpaper/wallpaperStore.ts:58) 模块单例（订阅 + 不可变快照，与 listenSettings 同风格）：`loadWallpapers` 幂等读库、[`addWallpapersFromPicker`](../src/services/reader/wallpaper/wallpaperStore.ts:85) 新记录追加到末尾且默认未启用、[`toggleWallpaper`](../src/services/reader/wallpaper/wallpaperStore.ts:102)、[`removeWallpaper`](../src/services/reader/wallpaper/wallpaperStore.ts:118)（先删库再删文件）、[`reorderEnabledWallpapers`](../src/services/reader/wallpaper/wallpaperStore.ts:136)（写库成功后再更新快照）。共享 Hook：[`useWallpapers`](../src/hooks/useWallpapers.ts:21) 另返回 `enabledItems`（已启用子集，阅读页壁纸层与弹窗排序行共用）。
+- 排布与顺序（纯函数）：[`wallpaperRules.ts`](../src/services/reader/wallpaper/wallpaperRules.ts:34) 的 `buildWallpaperStrip` 按屏宽等比换算每张壁纸展示高度并累加组合总高；[`applyEnabledReorder`](../src/services/reader/wallpaper/wallpaperRules.ts:57) 只重排已启用子集——新顺序按原有启用位置填回，未启用项留在原位，排序值统一归一下标，返回值数组顺序即展示顺序；新顺序与启用集合数量或成员不一致时原样返回。
+- 设置页：[`SettingsScreen`](../src/screens/SettingsScreen/index.tsx:34) 的 `SETTINGS_TABS` 新增「壁纸管理」（tab key 与路由参数类型 `SettingsTabKey` 在 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:12)，`Settings: { tab?: SettingsTabKey }`）→ [`WallpaperManagerTab`](../src/screens/SettingsScreen/modules/WallpaperManagerTab/index.tsx:32)：右上角「上传壁纸」、3 列方块缩略图、已启用加内边框 + 右下角打钩、点击切换启用、长按 `Alert` 二次确认删除、空态与加载态。
+- 阅读设置弹窗：背景色行下方新增「壁纸」行 [`WallpaperSortRow`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/WallpaperSortRow.tsx:59)（私有子组件直接放模块根目录，同 `ReaderDrawer/CatalogTab.tsx`），只展示已启用壁纸（28×28 方块，与背景色块同尺寸，常量在 `wallpaperSort.constants.ts`），`PanResponder` 横向拖拽排序（松手回调新 id 顺序，拖拽中禁用横向滚动），末尾齿轮跳 `Settings` 的 `wallpaper` tab；启用 / 删除只在设置页做。
+- 阅读页展示：[`ReaderWallpaper`](../src/screens/ReaderScreen/modules/ReaderWallpaper/index.tsx:20) 挂在页面最底层（`pointerEvents="none"`）：多张壁纸竖向排列（宽 = 屏宽，高 = 屏宽 × 原图高 / 原图宽，[`buildWallpaperStrip`](../src/services/reader/wallpaper/wallpaperRules.ts:34)），组合可移动距离 = max(组合总高 − 视口高, 0)（组件内联）。位移由 `scrollY.interpolate([0, maxScroll] → [0, -limit], clamp)` 得到：正文滚动百分比即壁纸滚动百分比，正文触顶壁纸触顶、正文触底壁纸触底；组合不高于视口时固定不动。`maxScroll` 与滚动条同源（估算内容高 − 视口高），滚动过程不触发 re-render。
+- 不变式：`wallpaperStore` 快照数组始终按 `sortOrder` 升序（即阅读页自上而下顺序），重排后排序值归一下标；写操作一律「写库成功后再更新快照」，失败只抛错、快照保持原状；快照未变化时返回同一引用；库里只存文件名；启用 / 删除只在设置页壁纸管理做；正文滚动百分比基于估算内容高（与滚动条一致），允许少量误差。
+- 测试相关：[`wallpaperRules.test.ts`](../__tests__/wallpaperRules.test.ts)、[`wallpaperRepo.test.ts`](../__tests__/wallpaperRepo.test.ts)、[`wallpaperImporter.test.ts`](../__tests__/wallpaperImporter.test.ts)、[`wallpaperStore.test.ts`](../__tests__/wallpaperStore.test.ts)。
+
 ## 4. 数据库与迁移
 
-- 连接与迁移入口：[`getDb()`](../src/db/index.ts:23) 首次打开数据库时执行 [`migrate()`](../src/db/migrations.ts:194)；版本号保存在 `PRAGMA user_version`，当前 `SCHEMA_VERSION = 11`（连接时已开启 `PRAGMA foreign_keys = ON`，删书走外键级联）。
+- 连接与迁移入口：[`getDb()`](../src/db/index.ts:23) 首次打开数据库时执行 [`migrate()`](../src/db/migrations.ts:238)；版本号保存在 `PRAGMA user_version`，当前 `SCHEMA_VERSION = 12`（连接时已开启 `PRAGMA foreign_keys = ON`，删书走外键级联）。
 - 表结构总览：
 
 | 表 | 引入版本 | 用途 | 主键 / 关键点 |
@@ -245,6 +259,7 @@ AiReaderRN/
 | `reader_settings` | v5 / v6 | 全局阅读外观设置 | `id = 1` 单行；含字重列 |
 | `listen_settings` | v7 ~ v11 | 全局听书设置与多引擎参数 | `id = 1` 单行；v11 含 `download_engine_id`；按真实列自愈补齐 |
 | `audio_downloads` | v11 | 已下载完成的句子音频记录 | `(book_key, chapter_start, sentence_index)`；只存 `extension`；外键级联删书 |
+| `wallpapers` | v12 | 阅读背景壁纸列表 | `id` 自增；只存 `file_name` 与像素宽高；`sort_order` 升序即展示顺序；`enabled = 1` 才展示 |
 
 - `listen_settings` 自愈：列定义集中在 [`LISTEN_SETTINGS_COLUMN_DDL`](../src/db/migrations.ts:114)，[`buildListenSettingsRepairStatements()`](../src/db/migrations.ts:160) 按现有列计算缺失 `ALTER`，[`repairListenSettings()`](../src/db/migrations.ts:175) 表缺失就建表、缺列就补列；v8 ~ v11 不再分别维护重复 DDL。列清单必须与 [`listenSettingsRepo.ts`](../src/db/listenSettingsRepo.ts:21) 的 `SETTINGS_COLUMNS` 保持一致。
 - 迁移规则：旧版本的 `V1` ~ `V7` 语句已固定，不要回改；新增表或列时追加 `if (version < N)` 并自增 `SCHEMA_VERSION`；若涉及 `listen_settings` 的新增列，除追加版本外还要同步更新 `LISTEN_SETTINGS_COLUMN_DDL` 与仓储列，保证老设备自愈（v11 的 `download_engine_id` 即按此办理）。
@@ -261,6 +276,7 @@ AiReaderRN/
 - 错误处理：TTS 的 `cancelled` 必须静默；其余错误由上层提示。service 层不依赖 `Alert`，错误通过订阅或 reject 交给 UI；`missing` 表示音频播放缺已下载文件，UI 提供「去下载」。
 - 音频下载：文件名只在 `audioPaths` 生成，数据库只存 `extension`；下载完成顺序固定为「写 `.part` → 重命名 → 写库」，失败与取消只清 `.part`；队列瞬时状态只在内存，页面按 `snapshot.revision` 刷新已下载记录；试听与「音频播放」引擎共用 `ttsPlayerNative`；播放缓存目录由引擎配置派生并在启动时清空。
 - 配色：主题绿统一取 [`BRAND_COLORS`](../src/theme/colors.ts:12)（Tailwind Emerald 色阶：`PRIMARY #10B981` 填充、`PRIMARY_TEXT #059669` 白底文字与图标、`SOFT_BG #ECFDF5` 选中浅底、`BORDER #A7F3D0` 选中描边、`COVER_BG #D1FAE5` 封面占位底）；中性灰、危险红、阅读高亮与深色底栏不属于主题色。改主题色只改 `theme/colors.ts`。
+- 阅读壁纸：`wallpapers` 只存 `file_name` 与像素宽高，路径由 `wallpaperPaths` 推导（整个壁纸服务归档在 `services/reader/wallpaper/`：壁纸是阅读外观资源，设置页只是管理入口）；`wallpaperStore` 快照数组始终按 `sortOrder` 升序，重排后排序值归一下标；排序值只由「新增追加到末尾」与 `applyEnabledReorder`（只重排已启用子集）改动；写操作一律「写库成功后再更新快照」；启用 / 删除只在设置页壁纸管理做；快照未变化时必须返回同一引用。
 
 ## 6. 按任务修改的落点
 
@@ -286,11 +302,21 @@ AiReaderRN/
 
 - 类型：[`ReaderSettings`](../src/types/reader.types.ts:28)。
 - 默认值和范围：[`readerStyle.constants.ts`](../src/services/reader/readerStyle.constants.ts:17)。
-- 计算：[`readerStyle.ts`](../src/services/reader/readerStyle.ts:55)。
+- 计算：[`readerStyle.ts`](../src/services/reader/readerStyle.ts:56) 与 [`getReaderScrimColor`](../src/services/reader/readerStyle.ts:71)。
 - 持久化：[`readerSettingsRepo.ts`](../src/db/readerSettingsRepo.ts:39)。
-- 迁移：在 [`migrations.ts`](../src/db/migrations.ts:194) 追加新版本脚本并自增 `SCHEMA_VERSION`。
-- UI：[`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:134)，数值项优先复用 `StepperRow`。
+- 迁移：在 [`migrations.ts`](../src/db/migrations.ts:238) 追加新版本脚本并自增 `SCHEMA_VERSION`。
+- UI：[`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:136)，数值项优先复用 `StepperRow`。
 - 测试：`readerStyle.test.ts`、`readerSettingsRepo.test.ts`。
+
+### 修改壁纸与阅读背景展示
+
+- 壁纸数据与文件：仓储 [`wallpaperRepo.ts`](../src/db/wallpaperRepo.ts:13)、路径与 URI [`wallpaperPaths.ts`](../src/services/reader/wallpaper/wallpaperPaths.ts:12)、导入 [`wallpaperImporter.ts`](../src/services/reader/wallpaper/wallpaperImporter.ts:31)、公共状态 [`wallpaperStore.ts`](../src/services/reader/wallpaper/wallpaperStore.ts:58) 与 [`useWallpapers`](../src/hooks/useWallpapers.ts:21)。
+- 排布与顺序规则：改 [`wallpaperRules.ts`](../src/services/reader/wallpaper/wallpaperRules.ts:34)（`buildWallpaperStrip` 尺寸换算、`applyEnabledReorder` 填回规则与下标归一），同步回归 `wallpaperRules.test.ts`、`wallpaperStore.test.ts`。
+- 设置页：壁纸管理 tab 在 [`WallpaperManagerTab`](../src/screens/SettingsScreen/modules/WallpaperManagerTab/index.tsx:32)；tab 清单在 [`SettingsScreen`](../src/screens/SettingsScreen/index.tsx:27) 的 `SETTINGS_TABS`，tab key 与 `Settings` 路由参数在 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:12) 的 `SettingsTabKey`。
+- 阅读设置弹窗：壁纸行在 [`WallpaperSortRow`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/WallpaperSortRow.tsx:59)，方块尺寸常量在 `wallpaperSort.constants.ts`。
+- 阅读页展示：分层入口在 [`ReaderScreen`](../src/screens/ReaderScreen/index.tsx:91)，壁纸层与滚动映射在 [`ReaderWallpaper`](../src/screens/ReaderScreen/modules/ReaderWallpaper/index.tsx:20) + [`wallpaperRules.ts`](../src/services/reader/wallpaper/wallpaperRules.ts:34)，色罩在 [`getReaderScrimColor`](../src/services/reader/readerStyle.ts:71)。
+- 数据库：`wallpapers` 表在 [`migrations.ts`](../src/db/migrations.ts:133) 的 `V12_STATEMENTS`；新增表或列时自增 `SCHEMA_VERSION` 并追加 `if (version < N)`。
+- 测试：`wallpaperRules.test.ts`、`wallpaperRepo.test.ts`、`wallpaperImporter.test.ts`、`wallpaperStore.test.ts`、`readerStyle.test.ts`。
 
 ### 修改主题配色（绿白主题）
 
@@ -337,6 +363,7 @@ AiReaderRN/
 - 书签：[`bookmarkRepo.test.ts`](../__tests__/bookmarkRepo.test.ts)、[`bookmarkText.test.ts`](../__tests__/bookmarkText.test.ts)。
 - 听书与 TTS：[`listenPlayer.test.ts`](../__tests__/listenPlayer.test.ts)、[`listenSettings.test.ts`](../__tests__/listenSettings.test.ts)、[`ttsClient.test.ts`](../__tests__/ttsClient.test.ts)、[`cloneTtsEngine.test.ts`](../__tests__/cloneTtsEngine.test.ts)、[`emotionTtsEngine.test.ts`](../__tests__/emotionTtsEngine.test.ts)、[`ttsVoiceCache.test.ts`](../__tests__/ttsVoiceCache.test.ts)、[`audioFetch.test.ts`](../__tests__/audioFetch.test.ts)、[`ttsPlayerNative.test.ts`](../__tests__/ttsPlayerNative.test.ts)。
 - 音频下载与播放：[`audioPaths.test.ts`](../__tests__/audioPaths.test.ts)、[`audioFileEngine.test.ts`](../__tests__/audioFileEngine.test.ts)、[`audioDownloadRepo.test.ts`](../__tests__/audioDownloadRepo.test.ts)、[`audioDownloadQueue.test.ts`](../__tests__/audioDownloadQueue.test.ts)。
+- 阅读壁纸：[`wallpaperRules.test.ts`](../__tests__/wallpaperRules.test.ts)、[`wallpaperRepo.test.ts`](../__tests__/wallpaperRepo.test.ts)、[`wallpaperImporter.test.ts`](../__tests__/wallpaperImporter.test.ts)、[`wallpaperStore.test.ts`](../__tests__/wallpaperStore.test.ts)。
 
 Jest 的模块桩在 `__mocks__/` 与 `jest.setup.js`；涉及 TTS/设置/解析的测试大量使用 `jest.mock` 指向服务模块，改导出签名时先检查对应测试的 mock 工厂。
 
@@ -346,8 +373,8 @@ Jest 的模块桩在 `__mocks__/` 与 `jest.setup.js`；涉及 TTS/设置/解析
 - 功能设计：[`音频下载与播放设计.md`](./音频下载与播放设计.md:1) 记录音频下载 / 音频库 / 音频播放的设计与取舍。
 - 历史资料：[`上一版阅读器设计参考文档`](../上一版阅读器设计参考文档/V2功能文档.md:1) 仅作追溯，不要据此假设当前实现；与代码不一致时以代码和本索引为准。
 - 当前明确未实现或仅占位：
-  - 阅读页：点句选中 V09、自定义背景图 V13。
-  - 书架：导入进度与取消（V04 后半）；AI 精校与阅读页精校入口（自动精校 V31 已实现，「AI精校」菜单仍只关闭）。
+  - 阅读页：点句选中 V09。
+  - 书架：导入进度与取消（V04 后半）；AI 精校（自动精校 V31 已实现，「AI精校」菜单仍只关闭；阅读页原「精校」示例入口已随底部操作栏改版移除）。
   - 听书：音频焦点、长句切块、后台前台服务、跨启动的播放进度持久化；听书位置不写入阅读进度。
   - 音频下载：断点续传、导出/分享、下载并发调节、`chapterStart` 失效后的自动清理。
   - 平台：iOS 端 TTS 与本地音频播放原生模块未实现。

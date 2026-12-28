@@ -13,6 +13,7 @@
  * - 听书视窗跟随：默认跟随播放句（换段时按顶部栏偏移滚到段顶，同段不重复滚动）并跨章跟随；暂停按钮上方的“跟字”按钮可开关跟随，开关只存在本次页面。
  * - 从书架进入时恢复上次“章 + 句”进度；目录与翻章仍从目标章章首开始。
  * - 目录、上一章、下一章统一走 jumpToChapter：目标章一律从章首开始。
+ * - 背景分层：白底 → 壁纸层（已启用壁纸竖向排列，按正文滚动百分比平移）→ 半透明色罩 → 正文。
  *
  * 本文件只做“组合”：章节跳转与书签操作在 useReaderNavigation，正文列表在 ReaderBody，
  * 正文点按手势、正文加载、进度恢复、正文滚动、听书跟随、阅读设置分别落在独立 hook / module。
@@ -38,12 +39,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBookParseState } from '../../hooks/useBookParseState';
+import { useWallpapers } from '../../hooks/useWallpapers';
 import type { RootStackParamList } from '../../navigation/types/navigation.types';
 import { getBookKey } from '../../services/common/bookKey';
 import { startBookParse } from '../../services/common/bookParseStore';
 import { estimateChapterContentHeight } from '../../services/reader/readerScrollMetrics';
 import {
   getReaderBackground,
+  getReaderScrimColor,
   getReaderTextStyle,
 } from '../../services/reader/readerStyle';
 import { paragraphStartSentence } from '../../services/reader/readingAnchor';
@@ -72,6 +75,7 @@ import ReaderListenButton from './modules/ReaderListenButton';
 import ReaderListenSheet from './modules/ReaderListenSheet';
 import ReaderScrollbar from './modules/ReaderScrollbar';
 import ReaderSettingsSheet from './modules/ReaderSettingsSheet';
+import ReaderWallpaper from './modules/ReaderWallpaper';
 import { styles } from './styles';
 
 /** 正文内容左右内边距：与 ReaderBody/styles.ts 的 bodyContent.paddingHorizontal 保持一致 */
@@ -104,6 +108,11 @@ function ReaderScreen() {
   } = useBookmarks(bookKey);
   /** 阅读外观设置：全局一份，修改即时生效并异步落库 */
   const { settings, updateSettings } = useReaderSettings();
+  /** 已启用壁纸：全局一份，按排序值升序，壁纸层与阅读设置弹窗排序行共用 */
+  const {
+    enabledItems: enabledWallpapers,
+    reorderEnabled: reorderWallpapers,
+  } = useWallpapers();
 
   // 解析状态由仓库推送：进度、已封章列表都从这里来
   const { chapters, progress, status } = useBookParseState(book.id);
@@ -197,10 +206,12 @@ function ReaderScreen() {
   const listen = useListenMode(book, chapter?.start ?? -1);
 
   // 阅读区背景与正文字样式：只在设置变化时重算，段落 memo 依靠引用稳定跳过无关重渲
+  // 实色背景用于顶栏 / 翻章栏遮挡正文；半透明色罩叠在壁纸之上、正文之下
   const backgroundColor = useMemo(
     () => getReaderBackground(settings),
     [settings],
   );
+  const scrimColor = useMemo(() => getReaderScrimColor(settings), [settings]);
   const textStyle = useMemo(() => getReaderTextStyle(settings), [settings]);
 
   /** 正文可用宽度：屏幕宽减去左右内边距 */
@@ -411,6 +422,20 @@ function ReaderScreen() {
     listen.enter(visibleSentenceRef.current);
   };
 
+  /** 阅读设置弹窗：壁纸拖拽排序后的顺序落库；失败静默，快照保持原顺序 */
+  const handleReorderWallpapers = useCallback(
+    (orderedEnabledIds: number[]) => {
+      reorderWallpapers(orderedEnabledIds).catch(() => {});
+    },
+    [reorderWallpapers],
+  );
+
+  /** 阅读设置弹窗：齿轮按钮前往设置页壁纸管理，先关闭弹窗 */
+  const handleOpenWallpaperManager = useCallback(() => {
+    setSettingsVisible(false);
+    navigation.navigate('Settings', { tab: 'wallpaper' });
+  }, [navigation]);
+
   const percent = Math.round(progress * 100);
   // 目录仍在建立等价于 parsing 状态，不再依赖额外的派生字段
   const building = status === 'parsing';
@@ -418,8 +443,25 @@ function ReaderScreen() {
   const hasNext = index + 1 < chapters.length;
 
   return (
-    // 背景色 + 透明度作用在页面最底层，正文透明叠加，改背景不会重排正文
-    <View style={[styles.screen, { backgroundColor }]}>
+    // 背景分层：白底 → 壁纸层 → 半透明色罩 → 正文；改背景或透明度不会重排正文
+    <View style={styles.screen}>
+      {/* 壁纸层：已启用壁纸竖向排列，按正文滚动百分比平移，触顶 / 触底夹取 */}
+      {enabledWallpapers.length > 0 ? (
+        <ReaderWallpaper
+          wallpapers={enabledWallpapers}
+          screenWidth={windowWidth}
+          viewportHeight={bodyScrollbar.viewportHeight}
+          contentHeight={bodyContentHeight}
+          scrollY={bodyScrollbar.scrollY}
+        />
+      ) : null}
+
+      {/* 半透明色罩：背景色按透明度叠在壁纸之上，透明度越低壁纸越清晰 */}
+      <View
+        pointerEvents="none"
+        style={[styles.scrim, { backgroundColor: scrimColor }]}
+      />
+
       {/* 正文区：正文列表与空态；未就绪时展示加载 / 失败 / 重试 */}
       {chapter ? (
         <ReaderBody
@@ -527,7 +569,7 @@ function ReaderScreen() {
         />
       ) : null}
 
-      {/* 点击正文后出现的底部操作栏：目录 / 书签 / 设置 / 听书 / 更多；听书模式隐藏 */}
+      {/* 点击正文后出现的底部操作栏：上行听书 / 音频下载，下行目录 / 书签 / 设置；听书模式隐藏 */}
       <ReaderActionBar
         visible={!listen.listening && barVisible}
         // 操作栏贴住屏幕底部，只需安全区高度让按钮避开手势条
@@ -557,11 +599,14 @@ function ReaderScreen() {
         onRemoveBookmark={readerNav.deleteBookmark}
       />
 
-      {/* 阅读设置：背景 / 透明度 / 字体 / 字重 / 行距 / 段距，修改即时生效 */}
+      {/* 阅读设置：背景 / 壁纸 / 透明度 / 字体 / 字重 / 行距 / 段距，修改即时生效 */}
       <ReaderSettingsSheet
         visible={settingsVisible}
         settings={settings}
+        wallpapers={enabledWallpapers}
         onChange={updateSettings}
+        onReorderWallpapers={handleReorderWallpapers}
+        onOpenWallpaperManager={handleOpenWallpaperManager}
         onClose={() => setSettingsVisible(false)}
       />
 

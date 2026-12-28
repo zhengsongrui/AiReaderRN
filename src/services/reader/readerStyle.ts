@@ -51,6 +51,7 @@ function parseHexColor(hex: string): [number, number, number] {
  *
  * 不直接返回 rgba：透明结果会叠加在导航容器 / 系统主题底色上，各平台观感不一致；
  * 预先与白色混合后得到确定的实色，也避免正文与背景之间多出一层。
+ * 用途：顶栏 / 翻章栏浮层的遮挡底色（浮层必须不透明，否则正文会透出来）。
  */
 export function getReaderBackground(settings: ReaderSettings): string {
   const [red, green, blue] = parseHexColor(settings.backgroundColor);
@@ -59,6 +60,18 @@ export function getReaderBackground(settings: ReaderSettings): string {
   const blend = (channel: number) =>
     Math.round(channel * alpha + 255 * (1 - alpha));
   return `rgb(${blend(red)}, ${blend(green)}, ${blend(blue)})`;
+}
+
+/**
+ * 阅读区半透明色罩：返回带透明度的 rgba，叠在壁纸之上、正文之下。
+ *
+ * - 页面白底 + 该色罩的结果与 getReaderBackground 的实色混合完全一致（无壁纸时观感不变）。
+ * - 有壁纸时透明度越低，壁纸越清晰：相当于「白色 → 壁纸 → 半透明背景色 → 正文」的层级。
+ */
+export function getReaderScrimColor(settings: ReaderSettings): string {
+  const [red, green, blue] = parseHexColor(settings.backgroundColor);
+  const alpha = clamp(settings.backgroundOpacity, 0, 1);
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
 /**

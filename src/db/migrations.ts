@@ -8,7 +8,7 @@
 import type { DB } from '@op-engineering/op-sqlite';
 
 /** 当前结构版本：新增表或字段时自增 */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 /** v1：书架条目与章节索引 */
 const V1_STATEMENTS: string[] = [
@@ -120,6 +120,25 @@ const V11_STATEMENTS: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (book_key, chapter_start, sentence_index),
     FOREIGN KEY (book_key) REFERENCES books(key) ON DELETE CASCADE
+  );`,
+];
+
+/**
+ * v12：阅读背景壁纸列表
+ *
+ * - 只存私有壁纸目录下的文件名，绝对路径运行时推导（iOS 沙盒路径会变）。
+ * - width / height 存原图像素尺寸：阅读页按屏幕宽度等比换算展示高度，无需等图片加载。
+ * - sort_order 升序即阅读页从上到下的顺序；enabled 为 1 的壁纸才展示在阅读页。
+ */
+const V12_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS wallpapers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_name TEXT NOT NULL UNIQUE,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    sort_order INTEGER NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
   );`,
 ];
 
@@ -258,6 +277,11 @@ export async function migrate(db: DB): Promise<void> {
   // v11：下载音频记录表；列自愈已在上一步完成
   if (version < 11) {
     await db.executeBatch(V11_STATEMENTS.map(sql => [sql]));
+  }
+
+  // v12：阅读背景壁纸列表
+  if (version < 12) {
+    await db.executeBatch(V12_STATEMENTS.map(sql => [sql]));
   }
 
   // PRAGMA 不支持参数占位符，此处拼接的是代码内的常量数字
