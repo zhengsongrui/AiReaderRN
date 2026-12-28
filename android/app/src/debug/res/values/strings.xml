@@ -1,0 +1,4 @@
+<resources>
+    <!-- debug 版桌面显示名：覆盖 main 中的 app_name，便于与 release 版区分（debug 源集资源优先级高于 main） -->
+    <string name="app_name">AiReaderRN Debug</string>
+</resources>

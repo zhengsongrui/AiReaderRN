@@ -116,6 +116,9 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            // 与 release 共存：debug 包名加 .debug 后缀，使 debug（com.aireaderrn.debug）与 release（com.aireaderrn）
+            // 包名不同，可同时安装在同一手机上；应用数据目录随包名隔离，debug 与 release 各自独立保存数据。
+            applicationIdSuffix ".debug"
         }
         release {
             // 有 android/keystore.properties 时用专用发布签名；缺失时回退 debug 签名，保证本机可直接打包

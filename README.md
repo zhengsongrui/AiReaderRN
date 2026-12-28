@@ -223,7 +223,9 @@ cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a,x
 
 - 安装：手机打开「允许安装未知来源应用」后点击 APK，或执行 `adb install -r android\app\build\outputs\apk\release\app-release.apk`。
 - 升级：沿用同一份 `release.keystore`，递增 [`build.gradle`](android/app/build.gradle:96) 中的 `versionCode`（`versionName` 同步修改），直接覆盖安装，应用数据保留。
-- 若手机已装过 debug 版（调试证书签名），release 签名不同会报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，先卸载 debug 版再安装。
+- 与 debug 调试包共存：debug 版的 [`applicationIdSuffix ".debug"`](android/app/build.gradle:121) 使其包名为 `com.aireaderrn.debug`，release 版为 `com.aireaderrn`；两者包名不同，可同时安装在同一个手机上（`npm run android` 安装的是 debug 包，`npm run build:apk` 产出的是 release 包）。debug 版桌面显示名为 `AiReaderRN Debug`（`android/app/src/debug/res/values/strings.xml` 覆盖 `app_name`），便于区分两个图标。
+- 数据隔离：Android 按包名划分应用数据目录，debug 与 release 的书架、设置、缓存等数据互不共享，删改其中一个不影响另一个。
+- 首次切换提示：本次改动之前装过的 debug 版包名也是 `com.aireaderrn`（与 release 相同、debug 签名），与 release 版冲突会报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，需先卸载旧 debug 版一次；之后 release 与 debug 长期共存、互不覆盖。
 
 ## 常见问题
 
