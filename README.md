@@ -182,6 +182,49 @@ yarn ios
 - 需要把新的 React Native 代码集成到现有应用时，参考 [集成指南](https://reactnative.dev/docs/integration-with-existing-apps)。
 - 想进一步了解 React Native，可查看 [官方文档](https://reactnative.dev/docs/getting-started)。
 
+## 打包 release APK（个人安装）
+
+仅产出**自用可安装 APK**，不发布应用市场；JS bundle 由 React Native Gradle 插件在 `assembleRelease` 时自动打入。
+
+### 一次性准备：生成发布密钥
+
+密钥与密码只存本地（`android/keystore.properties` 与 `*.keystore` 已在 `.gitignore` 排除，不入库）。建议另行备份 `android/app/release.keystore` 与密码，丢失后无法覆盖升级已装应用。
+
+```cmd
+keytool -genkeypair -v -storetype PKCS12 -keystore android\app\release.keystore -alias aireader -keyalg RSA -keysize 2048 -validity 10000 -storepass YOUR_PASSWORD -keypass YOUR_PASSWORD -dname "CN=AiReaderRN, O=Personal, C=CN"
+```
+
+`android/keystore.properties`（`storeFile` 相对 `android/app/` 解析；PKCS12 要求两个密码一致）：
+
+```properties
+storeFile=release.keystore
+storePassword=YOUR_PASSWORD
+keyAlias=aireader
+keyPassword=YOUR_PASSWORD
+```
+
+> 若缺少 `android/keystore.properties`，[`build.gradle`](android/app/build.gradle:57) 中的 release 会回退 debug 签名：仍能打出 APK，但证书是调试证书。
+
+### 执行打包
+
+```sh
+npm run build:apk
+```
+
+等价于 `cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a`：只打 arm64-v8a（近几年真机均为该架构），APK 更小、原生库编译更快；默认 `reactNativeArchitectures` 不改，`npm run android` 调试流程不受影响。需装 x86_64 模拟器时改用：
+
+```sh
+cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+```
+
+产物路径：`android/app/build/outputs/apk/release/app-release.apk`。
+
+### 安装与升级
+
+- 安装：手机打开「允许安装未知来源应用」后点击 APK，或执行 `adb install -r android\app\build\outputs\apk\release\app-release.apk`。
+- 升级：沿用同一份 `release.keystore`，递增 [`build.gradle`](android/app/build.gradle:96) 中的 `versionCode`（`versionName` 同步修改），直接覆盖安装，应用数据保留。
+- 若手机已装过 debug 版（调试证书签名），release 签名不同会报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，先卸载 debug 版再安装。
+
 ## 常见问题
 
 按上述步骤操作遇到问题时，请查看 [问题排查](https://reactnative.dev/docs/troubleshooting) 页面。
