@@ -48,35 +48,33 @@ export function buildWallpaperStrip(
 }
 
 /**
- * 按新的启用顺序重排壁纸，返回带新排序值、按排序值升序排列的完整列表。
+ * 按新的完整顺序重排壁纸，返回带新排序值、按排序值升序排列的完整列表。
  *
- * - 只重排已启用子集：新顺序按原有启用位置填回，未启用项留在原位，设置页列表不跳动。
+ * - 整表重排：新顺序即完整壁纸列表顺序（含未启用项），阅读页取其中已启用项展示。
  * - 排序值统一归一下标：返回值数组顺序即展示顺序，调用方无需再排序。
- * - 新顺序与当前启用集合不一致（数量 / 成员 / 重复）时原样返回，防止脏数据破坏顺序。
+ * - 新顺序与原列表 id 集合不一致（数量 / 成员 / 重复）时原样返回，防止脏数据破坏顺序。
  */
-export function applyEnabledReorder(
+export function applyReorder(
   wallpapers: ReadonlyArray<WallpaperItem>,
-  orderedEnabledIds: ReadonlyArray<number>,
+  orderedIds: ReadonlyArray<number>,
 ): WallpaperItem[] {
-  // 已启用集合：新顺序必须与它完全一致（数量与成员）
-  const enabledIds = new Set(
-    wallpapers.filter(item => item.enabled).map(item => item.id),
-  );
+  const byId = new Map(wallpapers.map(item => [item.id, item]));
+  // 数量 / 成员 / 重复任一不符都视为脏数据：原样返回
   if (
-    orderedEnabledIds.length !== enabledIds.size ||
-    orderedEnabledIds.some(id => !enabledIds.has(id))
+    new Set(orderedIds).size !== wallpapers.length ||
+    orderedIds.some(id => !byId.has(id))
   ) {
     return [...wallpapers];
   }
-  const byId = new Map<number, WallpaperItem>();
-  wallpapers.forEach(item => byId.set(item.id, item));
-  // 新顺序按原启用位置填回：未启用项留在原位
-  let cursor = 0;
-  const merged = wallpapers.map(item =>
-    item.enabled ? byId.get(orderedEnabledIds[cursor++]) ?? item : item,
-  );
-  // 排序值归一下标：数组顺序即自上而下顺序
-  return merged.map((item, index) =>
-    item.sortOrder === index ? item : { ...item, sortOrder: index },
-  );
+  const next: WallpaperItem[] = [];
+  orderedIds.forEach((id, index) => {
+    const item = byId.get(id);
+    if (item) {
+      // 排序值归一下标：数组顺序即自上而下顺序
+      next.push(
+        item.sortOrder === index ? item : { ...item, sortOrder: index },
+      );
+    }
+  });
+  return next;
 }

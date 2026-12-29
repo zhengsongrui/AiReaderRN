@@ -12,7 +12,7 @@ import {
   getWallpaperSnapshot,
   loadWallpapers,
   removeWallpaper,
-  reorderEnabledWallpapers,
+  reorderWallpapers,
   subscribeWallpapers,
   toggleWallpaper,
 } from '../services/reader/wallpaper/wallpaperStore';
@@ -48,7 +48,7 @@ export function useWallpapers() {
     toggle: toggleWallpaper,
     /** 删除壁纸（含文件） */
     remove: removeWallpaper,
-    /** 保存已启用壁纸的新顺序 */
-    reorderEnabled: reorderEnabledWallpapers,
+    /** 保存拖动后的完整壁纸顺序 */
+    reorder: reorderWallpapers,
   };
 }

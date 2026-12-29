@@ -14,7 +14,7 @@ import {
 } from '../../../db/wallpaperRepo';
 import type { WallpaperItem } from '../../../types/wallpaper.types';
 import { pickAndImportWallpapers } from './wallpaperImporter';
-import { applyEnabledReorder } from './wallpaperRules';
+import { applyReorder } from './wallpaperRules';
 import { deleteWallpaperFile } from './wallpaperPaths';
 
 /** 壁纸状态快照：快照未变化时必须是同一引用，供 useSyncExternalStore 判等 */
@@ -128,22 +128,20 @@ export async function removeWallpaper(id: number): Promise<void> {
 }
 
 /**
- * 保存阅读设置弹窗拖拽后的已启用壁纸顺序。
+ * 保存设置页拖动排序后的壁纸顺序（整表重排）。
  *
- * - 只重排已启用子集（规则见 wallpaperRules.applyEnabledReorder）。
- * - 写库成功后再更新快照：与启用 / 删除同一套路，写库失败只抛错、快照保持原状。
+ * - 规则见 wallpaperRules.applyReorder：新顺序即完整壁纸列表顺序，阅读页取已启用项展示。
+ * - 顺序未变化直接返回；写库成功后再更新快照，写库失败只抛错、快照保持原状。
  */
-export async function reorderEnabledWallpapers(
-  orderedEnabledIds: ReadonlyArray<number>,
+export async function reorderWallpapers(
+  orderedIds: ReadonlyArray<number>,
 ): Promise<void> {
-  const currentEnabledIds = snapshot.items
-    .filter(item => item.enabled)
-    .map(item => item.id);
+  const currentIds = snapshot.items.map(item => item.id);
   // 顺序未变化：无需写库
-  if (currentEnabledIds.join() === orderedEnabledIds.join()) {
+  if (currentIds.join() === orderedIds.join()) {
     return;
   }
-  const nextItems = applyEnabledReorder(snapshot.items, orderedEnabledIds);
+  const nextItems = applyReorder(snapshot.items, orderedIds);
   await updateWallpaperSortOrders(
     nextItems.map(item => ({ id: item.id, sortOrder: item.sortOrder })),
   );

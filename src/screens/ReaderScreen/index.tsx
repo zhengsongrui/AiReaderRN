@@ -108,11 +108,8 @@ function ReaderScreen() {
   } = useBookmarks(bookKey);
   /** 阅读外观设置：全局一份，修改即时生效并异步落库 */
   const { settings, updateSettings } = useReaderSettings();
-  /** 已启用壁纸：全局一份，按排序值升序，壁纸层与阅读设置弹窗排序行共用 */
-  const {
-    enabledItems: enabledWallpapers,
-    reorderEnabled: reorderWallpapers,
-  } = useWallpapers();
+  /** 已启用壁纸：全局一份，按排序值升序，用于阅读页壁纸层 */
+  const { enabledItems: enabledWallpapers } = useWallpapers();
 
   // 解析状态由仓库推送：进度、已封章列表都从这里来
   const { chapters, progress, status } = useBookParseState(book.id);
@@ -422,14 +419,6 @@ function ReaderScreen() {
     listen.enter(visibleSentenceRef.current);
   };
 
-  /** 阅读设置弹窗：壁纸拖拽排序后的顺序落库；失败静默，快照保持原顺序 */
-  const handleReorderWallpapers = useCallback(
-    (orderedEnabledIds: number[]) => {
-      reorderWallpapers(orderedEnabledIds).catch(() => {});
-    },
-    [reorderWallpapers],
-  );
-
   /** 阅读设置弹窗：齿轮按钮前往设置页壁纸管理，先关闭弹窗 */
   const handleOpenWallpaperManager = useCallback(() => {
     setSettingsVisible(false);
@@ -599,13 +588,11 @@ function ReaderScreen() {
         onRemoveBookmark={readerNav.deleteBookmark}
       />
 
-      {/* 阅读设置：背景 / 壁纸 / 透明度 / 字体 / 字重 / 行距 / 段距，修改即时生效 */}
+      {/* 阅读设置：背景 / 壁纸入口 / 透明度 / 字体 / 字重 / 行距 / 段距，修改即时生效 */}
       <ReaderSettingsSheet
         visible={settingsVisible}
         settings={settings}
-        wallpapers={enabledWallpapers}
         onChange={updateSettings}
-        onReorderWallpapers={handleReorderWallpapers}
         onOpenWallpaperManager={handleOpenWallpaperManager}
         onClose={() => setSettingsVisible(false)}
       />

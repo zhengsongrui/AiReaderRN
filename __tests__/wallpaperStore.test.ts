@@ -1,7 +1,7 @@
 /**
  * 壁纸公共状态单元测试
  *
- * 覆盖：读库幂等、切换启用、导入追加、删除含文件、已启用子集重排与写库失败不改快照、快照引用稳定。
+ * 覆盖：读库幂等、切换启用、导入追加、删除含文件、整表重排与写库失败不改快照、快照引用稳定。
  * 仓储 / 导入 / 文件删除全部用 mock 替换，不依赖原生模块。
  */
 
@@ -10,7 +10,7 @@ import {
   getWallpaperSnapshot,
   loadWallpapers,
   removeWallpaper,
-  reorderEnabledWallpapers,
+  reorderWallpapers,
   subscribeWallpapers,
   toggleWallpaper,
 } from '../src/services/reader/wallpaper/wallpaperStore';
@@ -129,9 +129,8 @@ test('壁纸状态：读库、启用切换、导入、重排、删除与快照�
     1, 2, 3, 4, 5,
   ]);
 
-  // 重排已启用子集：当前启用 1 / 3 / 4（位置 0 / 2 / 3）
-  await reorderEnabledWallpapers([4, 1, 3]);
-  // 新顺序填回原启用位置：4 / 2 / 1 / 3；未启用的 2 位置不变
+  // 整表重排：把 4 拖到最前，未启用的 2 / 5 同样参与排序
+  await reorderWallpapers([4, 2, 1, 3, 5]);
   // 排序值归一下标：4 / 2 / 1 / 3 / 5
   expect(mockUpdateWallpaperSortOrders).toHaveBeenCalledWith([
     { id: 4, sortOrder: 0 },
@@ -151,13 +150,13 @@ test('壁纸状态：读库、启用切换、导入、重排、删除与快照�
   ]);
 
   // 顺序未变化：不重复写库
-  await reorderEnabledWallpapers([4, 1, 3]);
+  await reorderWallpapers([4, 2, 1, 3, 5]);
   expect(mockUpdateWallpaperSortOrders).toHaveBeenCalledTimes(1);
 
   // 写库失败：抛错且快照保持不变（写库成功后才更新快照）
   const beforeFailedReorder = getWallpaperSnapshot();
   mockUpdateWallpaperSortOrders.mockRejectedValueOnce(new Error('db down'));
-  await expect(reorderEnabledWallpapers([1, 3, 4])).rejects.toThrow('db down');
+  await expect(reorderWallpapers([1, 2, 3, 4, 5])).rejects.toThrow('db down');
   expect(getWallpaperSnapshot()).toBe(beforeFailedReorder);
   expect(
     getWallpaperSnapshot().items.map(item => [item.id, item.sortOrder]),

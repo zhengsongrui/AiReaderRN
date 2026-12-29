@@ -4,13 +4,14 @@
  * - 载体：RN 内置 Modal，半透明遮罩 + 底部卡片，点击遮罩或“完成”关闭。
  * - 八项设置：背景色、壁纸、背景透明度、字体大小、字体粗细、字体颜色、行间距、段间距。
  * - 颜色用预置色板点选，数值项用 −/+ 档位按钮，字重用常规 / 加粗两档按钮，不引入原生滑杆依赖。
- * - 壁纸行只展示已启用壁纸（拖动排序），末尾齿轮跳设置页壁纸管理；启用 / 删除只在设置页做。
+ * - 壁纸行只保留齿轮入口跳设置页壁纸管理：壁纸的启用 / 删除 / 拖动排序都在设置页做。
  * - 修改即时抛给阅读页生效；持久化由 useReaderSettings 负责，本组件不碰数据库。
  */
 
 import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import SettingIcon from '../../../../components/SettingIcon';
 import { stepValue } from '../../../../services/reader/readerStyle';
 import {
   BACKGROUND_COLORS,
@@ -30,7 +31,6 @@ import {
   PARAGRAPH_SPACING_STEP,
 } from '../../../../services/reader/readerStyle.constants';
 import type { ReaderSettingsSheetProps } from '../../types/readerSettings.types';
-import WallpaperSortRow from './WallpaperSortRow';
 import { styles } from './styles';
 
 /** 色板行属性 */
@@ -136,9 +136,7 @@ function StepperRow({
 function ReaderSettingsSheet({
   visible,
   settings,
-  wallpapers,
   onChange,
-  onReorderWallpapers,
   onOpenWallpaperManager,
   onClose,
 }: ReaderSettingsSheetProps) {
@@ -179,12 +177,21 @@ function ReaderSettingsSheet({
             onSelect={backgroundColor => onChange({ backgroundColor })}
           />
 
-          {/* 壁纸：已启用壁纸缩略图，横向拖拽排序 + 末尾设置入口 */}
-          <WallpaperSortRow
-            wallpapers={wallpapers}
-            onReorder={onReorderWallpapers}
-            onOpenSettings={onOpenWallpaperManager}
-          />
+          {/* 壁纸：本行只做入口，启用 / 删除 / 拖动排序都在设置页壁纸管理里 */}
+          <View style={styles.row}>
+            <Text style={styles.label}>壁纸</Text>
+            <View style={styles.wallpaperEntry}>
+              <Pressable
+                hitSlop={8}
+                onPress={onOpenWallpaperManager}
+                style={styles.wallpaperEntryButton}
+                accessibilityRole="button"
+                accessibilityLabel="前往壁纸管理"
+              >
+                <SettingIcon size={18} color="#4E5969" />
+              </Pressable>
+            </View>
+          </View>
 
           {/* 背景透明度：30% - 100%，步长 10% */}
           <StepperRow

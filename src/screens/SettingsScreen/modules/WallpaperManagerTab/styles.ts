@@ -2,7 +2,7 @@
  * 壁纸管理 tab · 静态样式
  *
  * - 汇总行 + 3 列方块缩略图网格，与设置页整体浅灰底一致。
- * - 网格列数 / 间距 / 外边距导出给组件，缩略图边长按屏宽现算，避免写死分辨率。
+ * - 网格列数 / 间距 / 外边距导出给组件，方块边长按屏宽现算，避免写死分辨率。
  */
 
 import { StyleSheet } from 'react-native';
@@ -57,7 +57,20 @@ export const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: GRID_GAP,
   },
-  // 缩略图：铺满方形容器，裁剪为 cover；浅灰底在图片加载前占位
+  // 单个方块外壳：尺寸由组件按屏宽现算传入，负责拖拽位移与浮起层级
+  tile: {
+    borderRadius: 8,
+  },
+  // 拖拽中：提升层级，视觉上浮起
+  tileDragging: {
+    zIndex: 10,
+    elevation: 6,
+  },
+  // 方块按压面：铺满外壳，承载点击与长按手势
+  tileFace: {
+    flex: 1,
+  },
+  // 缩略图：铺满方块，裁剪为 cover；浅灰底在图片加载前占位
   thumb: {
     width: '100%',
     height: '100%',
@@ -93,6 +106,18 @@ export const styles = StyleSheet.create({
     lineHeight: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  // 右上角删除按钮：深色半透明圆底 + 白色叉号
+  deleteButton: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
   // 底部操作说明
   tip: {

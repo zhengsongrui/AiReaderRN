@@ -8,10 +8,6 @@
 import { StyleSheet } from 'react-native';
 
 import { BRAND_COLORS } from '../../../../theme/colors';
-import {
-  WALLPAPER_SQUARE_GAP,
-  WALLPAPER_SQUARE_SIZE,
-} from './wallpaperSort.constants';
 
 export const styles = StyleSheet.create({
   // 全屏容器：卡片贴底，上方为遮罩区域
@@ -150,57 +146,18 @@ export const styles = StyleSheet.create({
     fontSize: 14,
     color: '#4E5969',
   },
-  // 壁纸行右侧区域：缩略图滚动区 + 设置按钮，整体靠右对齐
-  wallpaperRow: {
+  // 壁纸入口：右侧只放齿轮按钮，与其它行的控件右对齐
+  wallpaperEntry: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 8,
     paddingVertical: 6,
   },
-  // 无已启用壁纸时的提示文案
-  wallpaperEmpty: {
-    fontSize: 13,
-    color: '#86909C',
-  },
-  // 缩略图横向滚动区：占满剩余宽度，数量多时可横向滚动查看
-  wallpaperScroll: {
-    flexGrow: 1,
-    flexShrink: 1,
-  },
-  // 滚动内容：数量不足时靠右对齐，与其它行的控件右对齐保持一致
-  wallpaperScrollContent: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: WALLPAPER_SQUARE_GAP,
-    paddingHorizontal: 2,
-  },
-  // 壁纸方块：与背景色块同尺寸，圆角裁剪裁掉图片边角
-  wallpaperSquare: {
-    width: WALLPAPER_SQUARE_SIZE,
-    height: WALLPAPER_SQUARE_SIZE,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: '#E5E6EB',
-  },
-  // 拖拽中：提升层级并加主题绿描边，视觉上浮起
-  wallpaperSquareDragging: {
-    zIndex: 1,
-    elevation: 3,
-    borderWidth: 2,
-    borderColor: BRAND_COLORS.PRIMARY,
-  },
-  // 缩略图：铺满方块容器
-  wallpaperThumb: {
-    width: '100%',
-    height: '100%',
-  },
-  // 末尾设置按钮：与方块等高的点击区
-  wallpaperSettingsButton: {
-    width: WALLPAPER_SQUARE_SIZE,
-    height: WALLPAPER_SQUARE_SIZE,
+  // 齿轮按钮：28×28 点击区，与行内其它控件等高
+  wallpaperEntryButton: {
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
