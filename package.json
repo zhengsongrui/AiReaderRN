@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "android": "react-native run-android --appIdSuffix debug",
+    "android:device": "react-native run-android --appIdSuffix debug --device",
     "build:apk": "cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a",
     "ios": "react-native run-ios",
     "lint": "eslint .",

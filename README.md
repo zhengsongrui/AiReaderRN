@@ -138,6 +138,18 @@ npm run android
 yarn android
 ```
 
+> **只在真机上运行**：不指定设备时，React Native CLI 会把 `adb devices` 中的设备逐个安装启动；如果那一刻一个可用设备都没有（例如无线调试尚未连上），它会改用 `emulator -list-avds` 的第一个 AVD 自动启动 Android 模拟器，于是应用「跑到模拟器上」。用 `--device` 显式指定序列号即可固定到真机：
+
+```sh
+adb devices                                  # 取输出第一列作为设备序列号
+npm run android:device -- <设备序列号>
+```
+
+- 等价完整命令：`npx react-native run-android --appIdSuffix debug --device <设备序列号>`；想交互式挑选设备（列出模拟器与真机）：`npx react-native run-android --appIdSuffix debug --list-devices`。
+- 序列号必须取**不含空格**的条目：CLI 按空格分词解析 `adb devices`，带 ` (2)` 的重复条目（`... (2)._adb-tls-connect._tcp`）会被丢弃，此时会报 `error No Android device or emulator connected.`，加引号也没用。
+- 无线调试（Android 11+）的 mDNS 序列号形如 `adb-XXXXXXXX-xxxxxx._adb-tls-connect._tcp`，重名时会变成带 ` (2)` 的形态。此时改用手机「无线调试」页面显示的 `IP 地址和端口` 手动连接，得到无空格序列号：`adb connect <手机IP>:<端口>`，再在 `adb devices` 里取 `192.168.5.12:38881` 这类 `ip:端口` 作为 `--device` 的值；或关闭再打开手机无线调试开关后执行 `adb kill-server`、`adb start-server` 让条目恢复。日常调试建议用 USB 有线（序列号是稳定设备编号，如 `10AF7M1DB400518`）。
+- 关掉被误启动的模拟器：`adb -s emulator-5554 emu kill`。
+
 #### iOS
 
 首次克隆项目或更新原生依赖后，需要先安装 CocoaPods 依赖。

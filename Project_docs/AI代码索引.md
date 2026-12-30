@@ -24,7 +24,7 @@
   npx jest --runInBand --silent
   npm run build:apk
   ```
-  修改 Kotlin 原生模块后需要重新安装 App：`npm run android`。
+  修改 Kotlin 原生模块后需要重新安装 App：`npm run android`。不传 `--device` 时 CLI 会把 `adb devices` 的设备逐个安装、判空则自动启动 AVD 模拟器；要固定真机用 `npm run android:device -- <adb devices 第一列>`（等价 `react-native run-android --appIdSuffix debug --device <序列号>`，见 README「Android」）。
 - 自用 APK 打包：`npm run build:apk` = `cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a`，产物 `android/app/build/outputs/apk/release/app-release.apk`。签名来自 `android/keystore.properties`（`storeFile=release.keystore` 相对 `android/app/`）+ `android/app/release.keystore`，两者不入库；缺 properties 时 release 回退 debug 签名。详见 README「打包 release APK（个人安装）」。
 - 安装包与调试包共存：debug 的 [`applicationIdSuffix ".debug"`](../android/app/build.gradle:121)（`android/app/build.gradle` 的 `buildTypes.debug`）使 debug 包名为 `com.aireaderrn.debug`、release 为 `com.aireaderrn`，同一手机可同时安装；debug 桌面显示名 `AiReaderRN Debug` 由 `android/app/src/debug/res/values/strings.xml` 覆盖 `app_name` 实现（debug 源集资源优先级高于 main）；两者数据目录随包名隔离。详见 README「安装与升级」。
 
