@@ -30,8 +30,6 @@ export type ReaderNavigationInput = {
   addBookmark: (input: BookmarkInput) => Promise<void>;
   /** 按章起点与句序号删除书签 */
   removeBookmark: (chapterStart: number, sentenceIndex: number) => Promise<void>;
-  /** 当前可视句序号：新增书签时读取 */
-  visibleSentenceRef: RefObject<number>;
   /** 当前书签跳转高亮句；null 表示没有。由页面持有并与进度恢复共用 */
   highlightSentence: number | null;
   /** 更新书签跳转高亮句 */
@@ -66,16 +64,16 @@ export type ReaderNavigation = {
   openDrawer: () => void;
   /** 关闭左侧抽屉 */
   closeDrawer: () => void;
-  /** 当前章已收藏句集合：正文标识与操作栏文案共用 */
-  bookmarkedSentenceIndices: ReadonlySet<number>;
+  /** 当前章已收藏段落集合：正文标识与操作栏文案共用 */
+  bookmarkedParagraphIndices: ReadonlySet<number>;
   /** 统一章节跳转入口；closeDrawer 为 true 时同时关闭抽屉 */
   jumpToChapter: (target: number, closeDrawer?: boolean) => void;
   /** 听书自动切章：清理旧定位 / 高亮后切到播放章 */
   switchChapterForListen: (targetIndex: number, sentenceIndex: number) => void;
   /** 跳转到书签句；跳转成功才关闭抽屉 */
   jumpToBookmark: (bookmark: BookmarkRecord) => void;
-  /** 收藏 / 取消收藏当前可视句 */
-  toggleBookmark: () => void;
+  /** 收藏 / 取消收藏指定段落的书签 */
+  toggleBookmark: (paragraphIndex: number) => void;
   /** 删除指定书签；若为当前高亮目标同时清掉高亮 */
   deleteBookmark: (bookmark: BookmarkRecord) => void;
 };

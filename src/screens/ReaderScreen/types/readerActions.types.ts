@@ -13,7 +13,7 @@ export type ReaderActionBarProps = {
   bottomInset: number;
   /** 点击“目录”入口 */
   onPressCatalog: () => void;
-  /** 当前可视句是否已收藏 */
+  /** 当前视窗中线段落是否已收藏 */
   bookmarked: boolean;
   /** 点击书签入口：未收藏时新增，已收藏时删除 */
   onPressBookmark: () => void;

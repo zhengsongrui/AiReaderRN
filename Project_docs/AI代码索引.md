@@ -115,8 +115,8 @@ AiReaderRN/
 
 - 页面装配中心：[`ReaderScreen`](../src/screens/ReaderScreen/index.tsx:92)。页面负责组合各 Hook 与展示组件，业务逻辑在 services 与 hooks 中；背景分层为「白底 → 壁纸层 → 半透明色罩 → 正文」（壁纸见 3.11）。
 - 正文加载与排版：[`useChapterContent`](../src/screens/ReaderScreen/hooks/useChapterContent.ts:25) → [`readChapterText`](../src/services/reader/chapterReader.ts:78) → [`layoutChapter`](../src/services/reader/chapterLayout.ts:181)。`layoutChapter` 先用 [`splitParagraphs`](../src/services/reader/chapterLayout.ts:56) 分段，再用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句；排版由 [`chapterLayoutCache.ts`](../src/services/reader/chapterLayoutCache.ts:34) 按 `bookId + chapterStart` 缓存最近一章，阅读页与听书播放器共用。
-- 正文渲染：[`ReaderBody`](../src/screens/ReaderScreen/modules/ReaderBody/index.tsx:20) 渲染 `FlatList`，[`ReaderParagraph`](../src/screens/ReaderScreen/modules/ReaderParagraph/index.tsx:19) 按句渲染并处理朗读高亮、书签高亮与下划线。
-- 滚动与定位：[`useBodyScroll`](../src/screens/ReaderScreen/hooks/useBodyScroll.ts:33) 提供 `scrollToParagraph` / `scrollToTop` / `scrollToIndexFailed` 估算偏移与有限重试；[`useReaderScrollbar`](../src/screens/ReaderScreen/hooks/useReaderScrollbar.ts:26) + [`ReaderScrollbar`](../src/screens/ReaderScreen/modules/ReaderScrollbar/index.tsx:18) 显示常显滚动条；[`estimateChapterContentHeight`](../src/services/reader/readerScrollMetrics.ts:68) 估算内容高度。
+- 正文渲染：[`ReaderBody`](../src/screens/ReaderScreen/modules/ReaderBody/index.tsx:20) 渲染 `FlatList`，[`ReaderParagraph`](../src/screens/ReaderScreen/modules/ReaderParagraph/index.tsx:20) 按句渲染并处理朗读高亮、书签跳转高亮、段落书签整段下划线与段首图标。
+- 滚动与定位：[`useBodyScroll`](../src/screens/ReaderScreen/hooks/useBodyScroll.ts:33) 提供 `scrollToParagraph` / `scrollToTop` / `scrollToIndexFailed` 估算偏移与有限重试；[`useReaderScrollbar`](../src/screens/ReaderScreen/hooks/useReaderScrollbar.ts:26) + [`ReaderScrollbar`](../src/screens/ReaderScreen/modules/ReaderScrollbar/index.tsx:18) 显示常显滚动条；[`estimateChapterContentHeight`](../src/services/reader/readerScrollMetrics.ts:92) 估算内容高度，[`findParagraphAtViewportCenter`](../src/services/reader/readerScrollMetrics.ts:138) 按滚动偏移求视窗垂直中线所在段落。
 - 浮层与手势：[`useReaderChrome`](../src/screens/ReaderScreen/hooks/useReaderChrome.ts:26) 控制顶栏/翻章栏显隐，[`useSlideVisibility`](../src/screens/ReaderScreen/hooks/useSlideVisibility.ts:21) 做滑入滑出动画，[`useBodyTapGesture`](../src/screens/ReaderScreen/hooks/useBodyTapGesture.ts:25) 区分点击正文与滚动。
 - 页面模块：
   - [`ReaderHeader`](../src/screens/ReaderScreen/modules/ReaderHeader/index.tsx:16)、[`ReaderFooter`](../src/screens/ReaderScreen/modules/ReaderFooter/index.tsx:15)、[`ReaderHint`](../src/screens/ReaderScreen/modules/ReaderHint/index.tsx:27)、[`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52)。
@@ -135,14 +135,15 @@ AiReaderRN/
 - 边界：正文被重新解析/整理导致 `chapterStart` 变化时，旧进度可能失效，当前没有自动清理机制。
 - 测试相关：[`readingAnchor.test.ts`](../__tests__/readingAnchor.test.ts)、[`readingProgressRepo.test.ts`](../__tests__/readingProgressRepo.test.ts)。
 
-### 3.5 句级书签
+### 3.5 段落级书签
 
-- 数据读写：[`useBookmarks`](../src/screens/ReaderScreen/hooks/useBookmarks.ts:35) → [`bookmarkRepo.ts`](../src/db/bookmarkRepo.ts:16)（`listBookmarks` / [`addBookmark`](../src/db/bookmarkRepo.ts:37) / [`removeBookmark`](../src/db/bookmarkRepo.ts:58)）。
-- 摘录：[`createBookmarkExcerpt()`](../src/services/reader/bookmarkText.ts:16) 截取最多 60 字，与章节标题一起作为收藏时快照，书签列表不读正文。
-- 交互：点正文呼出 [`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52) 添加/取消当前书签；当前句口径是“可视区顶部段落的起始句”，与进度锚点同源。[`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:15) 支持跳转与二次确认删除；跳转复用 [`useReadingRestore.jumpToAnchor`](../src/screens/ReaderScreen/hooks/useReadingRestore.ts:64) 并写入进度。
-- 样式：已收藏句下划线、书签跳转高亮、朗读高亮都在 [`ReaderParagraph`](../src/screens/ReaderScreen/modules/ReaderParagraph/index.tsx:19) / 其 `styles.ts` 中处理。
-- 限制：当前不支持段落中间的精确句选中收藏（点句选中 V09 未实现）。
-- 测试相关：[`bookmarkRepo.test.ts`](../__tests__/bookmarkRepo.test.ts)、[`bookmarkText.test.ts`](../__tests__/bookmarkText.test.ts)。
+- 数据读写：[`useBookmarks`](../src/screens/ReaderScreen/hooks/useBookmarks.ts:35) → [`bookmarkRepo.ts`](../src/db/bookmarkRepo.ts:16)（`listBookmarks` / [`addBookmark`](../src/db/bookmarkRepo.ts:37) / [`removeBookmark`](../src/db/bookmarkRepo.ts:58)）。书签按段落收藏，`sentenceIndex` 保存段落首句序号作为定位锚点；历史句级书签按段落下标映射，不改变数据库表结构。
+- 摘录：[`createBookmarkExcerpt()`](../src/services/reader/bookmarkText.ts:16) 对整段文本截取最多 60 字，与章节标题一起作为收藏时快照，书签列表不读正文。
+- 交互：点正文呼出 [`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52)，拖动正文立即隐藏操作栏；书签目标取“视窗垂直中线所在段落”（[`findParagraphAtViewportCenter`](../src/services/reader/readerScrollMetrics.ts:138)），添加书签只写库、不跳转、不高亮；取消书签清理该段全部书签记录。
+- 跳转：[`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:15) 支持跳转与二次确认删除；跳转复用 [`useReadingRestore.jumpToAnchor`](../src/screens/ReaderScreen/hooks/useReadingRestore.ts:64) 并写入进度，目标段落首句即落点段顶。
+- 样式：已收藏段落整段显示琥珀色加粗下划线，段落第一行左侧绝对定位单个 🔖 图标（同段只显示一个）；书签跳转高亮、朗读高亮都在 [`ReaderParagraph`](../src/screens/ReaderScreen/modules/ReaderParagraph/index.tsx:20) / 其 [`styles.ts`](../src/screens/ReaderScreen/modules/ReaderParagraph/styles.ts:23) 中处理。
+- 限制：书签只按段落收藏，不支持段内句级收藏（点句选中 V09 未实现）。
+- 测试相关：[`bookmarkRepo.test.ts`](../__tests__/bookmarkRepo.test.ts)、[`bookmarkText.test.ts`](../__tests__/bookmarkText.test.ts)、[`readerScrollMetrics.test.ts`](../__tests__/readerScrollMetrics.test.ts)。
 
 ### 3.6 阅读外观设置
 

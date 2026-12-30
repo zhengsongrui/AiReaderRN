@@ -31,8 +31,8 @@ export type ReaderBodyProps = {
   paragraphs: ParagraphLayout[];
   /** 每段首句在章内的句序号 */
   paragraphSentenceStarts: number[];
-  /** 本章已收藏的句序号集合 */
-  bookmarkedSentenceIndices: ReadonlySet<number>;
+  /** 本章已收藏的段落下标集合 */
+  bookmarkedParagraphIndices: ReadonlySet<number>;
   /** 书签跳转后的临时高亮句；null 表示没有 */
   highlightSentence: number | null;
   /** 听书模式下正在朗读的句序号；null 表示没有 */

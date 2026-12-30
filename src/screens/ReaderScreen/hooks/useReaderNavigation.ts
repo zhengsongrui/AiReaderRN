@@ -3,14 +3,18 @@
  *
  * - 统一“目录 / 上一章 / 下一章 / 书签跳转”的语义：目标章一律从章首开始，跳转前清理手势与栏显隐。
  * - 持有抽屉显隐状态；书签跳转高亮由页面持有，供进度恢复与本节操作共用。
- * - 书签读写仍走 useBookmarks，本 Hook 只做“当前可视句 / 跳转高亮”的编排。
+ * - 书签按段落收藏：句序号只保存段落首句作为定位锚点，段落下标由排版换算；
+ *   读写仍走 useBookmarks，本 Hook 负责段落映射、跳转与摘录编排。
  */
 
 import { useCallback, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { createBookmarkExcerpt } from '../../../services/reader/bookmarkText';
-import { getSentenceText } from '../../../services/reader/readingAnchor';
+import {
+  findParagraphBySentence,
+  paragraphStartSentence,
+} from '../../../services/reader/readingAnchor';
 import type { BookmarkRecord } from '../../../types/bookmark.types';
 import type {
   ReaderNavigation,
@@ -26,7 +30,6 @@ export function useReaderNavigation({
   bookmarksReady,
   addBookmark,
   removeBookmark,
-  visibleSentenceRef,
   highlightSentence,
   setHighlightSentence,
   restoringRef,
@@ -51,19 +54,42 @@ export function useReaderNavigation({
   /** 关闭左侧抽屉 */
   const closeDrawer = useCallback(() => setDrawerVisible(false), []);
 
-  /** 当前章已收藏句集合：正文浅黄标识与操作栏文案都读它 */
-  const bookmarkedSentenceIndices = useMemo(() => {
-    const indices = new Set<number>();
-    if (!chapter) {
-      return indices;
+  /**
+   * 当前章书签按段落下标分组。
+   *
+   * 历史书签可能落在段中句，统一映射到所属段落，保证正文标识与切换口径一致。
+   */
+  const bookmarksByParagraph = useMemo(() => {
+    const map = new Map<number, BookmarkRecord[]>();
+    if (!chapter || paragraphs.length === 0) {
+      return map;
     }
     bookmarks.forEach(item => {
-      if (item.chapterStart === chapter.start) {
-        indices.add(item.sentenceIndex);
+      if (item.chapterStart !== chapter.start) {
+        return;
+      }
+      const paragraphIndex = findParagraphBySentence(
+        paragraphs,
+        item.sentenceIndex,
+      );
+      if (paragraphIndex < 0) {
+        return;
+      }
+      const list = map.get(paragraphIndex);
+      if (list) {
+        list.push(item);
+      } else {
+        map.set(paragraphIndex, [item]);
       }
     });
-    return indices;
-  }, [bookmarks, chapter]);
+    return map;
+  }, [bookmarks, chapter, paragraphs]);
+
+  /** 当前章已收藏段落集合：正文下划线 / 图标与操作栏文案都读它 */
+  const bookmarkedParagraphIndices = useMemo(
+    () => new Set(bookmarksByParagraph.keys()),
+    [bookmarksByParagraph],
+  );
 
   /** 跳转前的统一复位：清手势标记、恢复浮栏显示、重置用户拖动标记 */
   const prepareNavigation = useCallback(() => {
@@ -159,7 +185,7 @@ export function useReaderNavigation({
   /**
    * 书签定位：跳到指定章指定句并临时高亮。
    *
-   * 添加书签与抽屉点书签共用同一套逻辑；复用进度恢复的锚点定位与滚动兜底，
+   * 供抽屉点击书签使用；复用进度恢复的锚点定位与滚动兜底，
    * 目标章未就绪时提示并返回 false。
    */
   const jumpToBookmarkPosition = useCallback(
@@ -192,57 +218,64 @@ export function useReaderNavigation({
   );
 
   /**
-   * 收藏 / 取消收藏当前可视句。
+   * 收藏 / 取消收藏指定段落。
    *
-   * 当前可视句取可视区顶部段落的起始句，与进度锚点同源；
+   * 目标段落由页面按视窗垂直中线换算后传入；摘要取整段文本；
    * 书签未加载完成、正文未就绪或正在定位时不写入；
-   * 新增书签成功后立即跳转到该书签位置并高亮，取消书签保持当前位置。
+   * 新增书签不高亮、不滚动，保持当前阅读位置；取消书签清理该段全部书签记录。
    */
-  const toggleBookmark = useCallback(() => {
-    if (
-      !bookmarksReady ||
-      !chapter ||
-      paragraphs.length === 0 ||
-      restoringRef.current
-    ) {
-      return;
-    }
-
-    const sentenceIndex = visibleSentenceRef.current;
-    const sentence = getSentenceText(paragraphs, sentenceIndex);
-    if (!sentence) {
-      return;
-    }
-
-    if (bookmarkedSentenceIndices.has(sentenceIndex)) {
-      if (highlightSentence === sentenceIndex) {
-        setHighlightSentence(null);
+  const toggleBookmark = useCallback(
+    (paragraphIndex: number) => {
+      if (
+        !bookmarksReady ||
+        !chapter ||
+        paragraphs.length === 0 ||
+        restoringRef.current
+      ) {
+        return;
       }
-      removeBookmark(chapter.start, sentenceIndex);
-      return;
-    }
 
-    addBookmark({
-      chapterStart: chapter.start,
-      sentenceIndex,
-      chapterTitle: chapter.title,
-      excerpt: createBookmarkExcerpt(sentence),
-    });
-    // 新增书签后立即跳转到该书签位置并高亮，方便定位刚添加的书签
-    jumpToBookmarkPosition(chapter.start, sentenceIndex);
-  }, [
-    addBookmark,
-    bookmarkedSentenceIndices,
-    bookmarksReady,
-    chapter,
-    highlightSentence,
-    jumpToBookmarkPosition,
-    paragraphs,
-    removeBookmark,
-    restoringRef,
-    setHighlightSentence,
-    visibleSentenceRef,
-  ]);
+      const paragraph = paragraphs[paragraphIndex];
+      if (!paragraph || paragraph.sentences.length === 0) {
+        return;
+      }
+
+      const paragraphBookmarks = bookmarksByParagraph.get(paragraphIndex) ?? [];
+      if (paragraphBookmarks.length > 0) {
+        if (
+          highlightSentence !== null &&
+          paragraphBookmarks.some(
+            item => item.sentenceIndex === highlightSentence,
+          )
+        ) {
+          setHighlightSentence(null);
+        }
+        paragraphBookmarks.forEach(item => {
+          removeBookmark(chapter.start, item.sentenceIndex);
+        });
+        return;
+      }
+
+      addBookmark({
+        chapterStart: chapter.start,
+        // 书签按段落收藏：以段落首句作为跳转锚点，段落本身由排版换算
+        sentenceIndex: paragraphStartSentence(paragraphs, paragraphIndex),
+        chapterTitle: chapter.title,
+        excerpt: createBookmarkExcerpt(paragraph.sentences.join('')),
+      });
+    },
+    [
+      addBookmark,
+      bookmarksByParagraph,
+      bookmarksReady,
+      chapter,
+      highlightSentence,
+      paragraphs,
+      removeBookmark,
+      restoringRef,
+      setHighlightSentence,
+    ],
+  );
 
   /**
    * 跳转到书签句。
@@ -281,7 +314,7 @@ export function useReaderNavigation({
     drawerVisible,
     openDrawer,
     closeDrawer,
-    bookmarkedSentenceIndices,
+    bookmarkedParagraphIndices,
     jumpToChapter,
     switchChapterForListen,
     jumpToBookmark,

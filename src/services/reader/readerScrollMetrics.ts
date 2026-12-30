@@ -43,6 +43,30 @@ function estimateTextLines(
   return Math.max(1, Math.ceil(textWidth / usableWidth));
 }
 
+/** 估算章节标题高度：空标题不占高度，否则按标题行数 + 下边距计算 */
+function estimateTitleHeight(chapterTitle: string, contentWidth: number): number {
+  if (chapterTitle.length === 0) {
+    return 0;
+  }
+  const lines = estimateTextLines(
+    chapterTitle,
+    CHAPTER_TITLE_FONT_SIZE,
+    contentWidth,
+  );
+  return lines * CHAPTER_TITLE_LINE_HEIGHT + CHAPTER_TITLE_MARGIN_BOTTOM;
+}
+
+/** 估算单段高度：行数 × 行高 + 段间距 */
+function estimateParagraphHeight(
+  paragraph: ParagraphLayout,
+  contentWidth: number,
+  settings: ReaderSettings,
+): number {
+  const text = paragraph.sentences.join('');
+  const lines = estimateTextLines(text, settings.fontSize, contentWidth);
+  return lines * settings.lineHeight + settings.paragraphSpacing;
+}
+
 /** 估算整章正文内容高度的入参 */
 type ChapterContentHeightParams = {
   /** 当前章段落排版 */
@@ -73,21 +97,70 @@ export function estimateChapterContentHeight({
   paddingTop,
   paddingBottom,
 }: ChapterContentHeightParams): number {
-  // 标题为空时不占高度；有标题时按标题字号与行高估算
-  const titleHeight =
-    chapterTitle.length > 0
-      ? estimateTextLines(chapterTitle, CHAPTER_TITLE_FONT_SIZE, contentWidth) *
-          CHAPTER_TITLE_LINE_HEIGHT +
-        CHAPTER_TITLE_MARGIN_BOTTOM
-      : 0;
+  const paragraphsHeight = paragraphs.reduce(
+    (total, paragraph) =>
+      total + estimateParagraphHeight(paragraph, contentWidth, settings),
+    0,
+  );
+  return (
+    paddingTop +
+    estimateTitleHeight(chapterTitle, contentWidth) +
+    paragraphsHeight +
+    paddingBottom
+  );
+}
 
-  // 累加各段高度：行数 × 行高 + 段间距
-  let paragraphsHeight = 0;
-  for (const paragraph of paragraphs) {
-    const text = paragraph.sentences.join('');
-    const lines = estimateTextLines(text, settings.fontSize, contentWidth);
-    paragraphsHeight += lines * settings.lineHeight + settings.paragraphSpacing;
+/** 视窗中线段落定位入参 */
+type ViewportCenterParagraphParams = {
+  /** 当前章段落排版 */
+  paragraphs: ParagraphLayout[];
+  /** 章节标题文本 */
+  chapterTitle: string;
+  /** 正文可用宽度：屏幕宽减去左右内边距 */
+  contentWidth: number;
+  /** 当前阅读外观设置：决定字号 / 行高 / 段距 */
+  settings: ReaderSettings;
+  /** 列表内容区顶部留白：含浮层顶栏高度与阅读边距 */
+  paddingTop: number;
+  /** 正文视口高度 */
+  viewportHeight: number;
+  /** 当前滚动偏移 */
+  scrollOffset: number;
+};
+
+/**
+ * 求视窗垂直中线所在段落下标。
+ *
+ * - 复用与滚动条一致的排版估算，把屏幕中线换算为内容坐标后逐段累加；
+ * - 中线落在顶部留白或标题区时归到首段，落到底部或页尾时归到尾段；
+ * - 空正文返回 -1，由调用方决定是否允许收藏。
+ */
+export function findParagraphAtViewportCenter({
+  paragraphs,
+  chapterTitle,
+  contentWidth,
+  settings,
+  paddingTop,
+  viewportHeight,
+  scrollOffset,
+}: ViewportCenterParagraphParams): number {
+  if (paragraphs.length === 0) {
+    return -1;
   }
 
-  return paddingTop + titleHeight + paragraphsHeight + paddingBottom;
+  const centerY = scrollOffset + viewportHeight / 2;
+  let cursorY =
+    paddingTop + estimateTitleHeight(chapterTitle, contentWidth);
+
+  for (let index = 0; index < paragraphs.length; index += 1) {
+    cursorY += estimateParagraphHeight(
+      paragraphs[index],
+      contentWidth,
+      settings,
+    );
+    if (centerY < cursorY) {
+      return index;
+    }
+  }
+  return paragraphs.length - 1;
 }

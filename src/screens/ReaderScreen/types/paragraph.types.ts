@@ -15,8 +15,8 @@ export type ReaderParagraphProps = {
   paragraph: ParagraphLayout;
   /** 本段首句在整章内的句序号 */
   startSentenceIndex: number;
-  /** 本章已收藏的句序号集合 */
-  bookmarkedSentenceIndices: ReadonlySet<number>;
+  /** 本段是否已收藏：整段下划线并在首行左侧显示书签图标 */
+  bookmarked: boolean;
   /** 书签跳转后的临时高亮句；null 表示没有 */
   highlightSentenceIndex: number | null;
   /** 听书模式下正在朗读的句序号；null 表示没有 */

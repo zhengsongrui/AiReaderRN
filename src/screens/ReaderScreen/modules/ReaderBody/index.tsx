@@ -21,7 +21,7 @@ function ReaderBody({
   chapter,
   paragraphs,
   paragraphSentenceStarts,
-  bookmarkedSentenceIndices,
+  bookmarkedParagraphIndices,
   highlightSentence,
   speakingSentence,
   onPressSentence,
@@ -61,7 +61,7 @@ function ReaderBody({
           <ReaderParagraph
             paragraph={item}
             startSentenceIndex={paragraphSentenceStarts[paragraphIndex] ?? 0}
-            bookmarkedSentenceIndices={bookmarkedSentenceIndices}
+            bookmarked={bookmarkedParagraphIndices.has(paragraphIndex)}
             highlightSentenceIndex={highlightSentence}
             speakingSentenceIndex={speakingSentence}
             onPressSentence={onPressSentence}

@@ -4,8 +4,9 @@
  * - 路由参数只带一本书，页面自己订阅解析状态，不依赖书架页。
  * - 已封章的章节立即可读：按章节字节区间直读派生正文，不需要等整本解析完。
  * - 正文按段落虚拟化：FlatList 只渲染可视段落，段内按句拆 span，便于后续点句。
- * - 点击正文切换底部操作栏；底部“目录”打开左侧抽屉，目录只负责展示与回调。
- * - 操作栏“添加书签”写入当前句后立即跳转到该书签位置（段落顶部）并临时高亮；取消书签不跳转。
+ * - 点击正文切换底部操作栏，拖动正文时立即隐藏操作栏；底部“目录”打开左侧抽屉，目录只负责展示与回调。
+ * - 操作栏“书签”按视窗垂直中线所在段落收藏：整段下划线并在段落首行左侧显示书签图标；添加书签不跳转、不高亮，
+ *   取消书签清理该段全部书签；抽屉书签跳转仍定位并高亮。
  * - 顶栏与底部翻章栏为覆盖式浮层：向下滚动隐藏，向上滚动或触底显示，隐藏时不重排正文；
  *   显隐采用上 / 下位移滑出滑入的动画，而不是直接消失与出现。
  * - 正文滚动条挂在页面根容器，层级高于顶栏与翻章栏，并占满屏幕右侧全高。
@@ -43,7 +44,10 @@ import { useWallpapers } from '../../hooks/useWallpapers';
 import type { RootStackParamList } from '../../navigation/types/navigation.types';
 import { getBookKey } from '../../services/common/bookKey';
 import { startBookParse } from '../../services/common/bookParseStore';
-import { estimateChapterContentHeight } from '../../services/reader/readerScrollMetrics';
+import {
+  estimateChapterContentHeight,
+  findParagraphAtViewportCenter,
+} from '../../services/reader/readerScrollMetrics';
 import {
   getReaderBackground,
   getReaderScrimColor,
@@ -90,7 +94,7 @@ const FOOTER_HEIGHT_FALLBACK = 57;
 /** 阅读页：同一时间只渲染当前章，上下章与目录跳章都只改下标 */
 function ReaderScreen() {
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'Reader'>>();
@@ -116,12 +120,12 @@ function ReaderScreen() {
 
   /** 当前章下标：点击上一章 / 下一章 / 目录只改这个值 */
   const [index, setIndex] = useState(0);
-  /** 底部操作栏是否显示：由正文点击切换 */
+  /** 底部操作栏是否显示：由正文点击切换，拖动正文或换章时隐藏 */
   const [barVisible, setBarVisible] = useState(false);
+  /** 操作栏当前指向的视窗中线段落；-1 表示尚未定位或无正文 */
+  const [barTargetParagraph, setBarTargetParagraph] = useState(-1);
   /** 阅读设置弹窗是否显示 */
   const [settingsVisible, setSettingsVisible] = useState(false);
-  /** 当前可视段落的起始句序号，用于收藏当前句与按钮文案 */
-  const [visibleSentence, setVisibleSentence] = useState(0);
   /** 书签跳转后的临时高亮句；null 表示没有。进度恢复与章节跳转 Hook 共用 */
   const [highlightSentence, setHighlightSentence] = useState<number | null>(
     null,
@@ -152,7 +156,9 @@ function ReaderScreen() {
 
   /** 用户是否已拖动正文：未拖动前不写进度 */
   const userScrolledRef = useRef(false);
-  /** 当前可视句序号；点击瞬间用 ref 读取最新值 */
+  /** 正文当前滚动偏移：点击正文时据此计算视窗中线段落 */
+  const scrollOffsetRef = useRef(0);
+  /** 当前可视句序号；听书入口点击瞬间用 ref 读取最新值 */
   const visibleSentenceRef = useRef(0);
   /** 最新章节 / 当前章下标 / 段落排版：供稳定的可视区回调读取 */
   const chaptersRef = useRef(chapters);
@@ -162,10 +168,9 @@ function ReaderScreen() {
   chaptersRef.current = chapters;
   indexRef.current = index;
 
-  /** 同时更新可视句 ref 与展示状态；值未变化时不触发重渲 */
+  /** 更新当前可视句 ref；不持有展示状态，避免滚动时触发重渲 */
   const updateVisibleSentence = useCallback((value: number) => {
     visibleSentenceRef.current = value;
-    setVisibleSentence(prev => (prev === value ? prev : value));
   }, []);
 
   /** 清掉书签跳转的临时高亮句 */
@@ -189,7 +194,7 @@ function ReaderScreen() {
   // 可视区回调通过 ref 读取最新排版，避免回调因依赖变化而重新绑定
   paragraphsRef.current = paragraphs;
 
-  // 每段首句在章内的序号：正文书签标识与当前可视句换算共用
+  // 每段首句在章内的序号：正文句子序号换算与当前可视句共用
   const paragraphSentenceStarts = useMemo(() => {
     let total = 0;
     return paragraphs.map(paragraph => {
@@ -288,16 +293,35 @@ function ReaderScreen() {
     clearPendingScroll,
   });
 
-  /** 正文点按手势：阅读模式切换底部操作栏；听书模式点句由句级 onPress 处理 */
+  /**
+   * 正文点按手势：阅读模式切换底部操作栏；听书模式点句由句级 onPress 处理。
+   * 打开操作栏时按视窗垂直中线确定收藏目标段落，滚动期间操作栏已隐藏，目标无需实时跟随。
+   */
   const gesture = useBodyTapGesture(() => {
-    if (!listen.listening) {
-      setBarVisible(visible => !visible);
+    if (listen.listening) {
+      return;
     }
+    if (barVisible) {
+      setBarVisible(false);
+      return;
+    }
+    setBarTargetParagraph(
+      findParagraphAtViewportCenter({
+        paragraphs: paragraphsRef.current,
+        chapterTitle,
+        contentWidth,
+        settings,
+        paddingTop: headerHeight + BODY_EDGE_PADDING,
+        viewportHeight: bodyScrollbar.viewportHeight || windowHeight,
+        scrollOffset: scrollOffsetRef.current,
+      }),
+    );
+    setBarVisible(true);
   });
   // 手势回调由 Hook 内 useCallback 固定引用，单独取出供稳定回调依赖
   const { resetGesture } = gesture;
 
-  /** 章节跳转与书签操作：统一跳转入口、抽屉显隐与收藏当前句 */
+  /** 章节跳转与书签操作：统一跳转入口、抽屉显隐与段落收藏 */
   const readerNav = useReaderNavigation({
     chapters,
     chapterIndex: index,
@@ -306,7 +330,6 @@ function ReaderScreen() {
     bookmarksReady,
     addBookmark,
     removeBookmark,
-    visibleSentenceRef,
     highlightSentence,
     setHighlightSentence,
     restoringRef,
@@ -336,17 +359,19 @@ function ReaderScreen() {
       onSwitchChapter: readerNav.switchChapterForListen,
     });
 
-  // 换章后旧章节状态失效：复位滚动条与顶栏 / 分章栏
+  // 换章后旧章节状态失效：复位滚动条与顶栏 / 分章栏，收起操作栏并清空收藏目标
   useEffect(() => {
     resetBodyScrollbar();
     resetChrome();
+    setBarVisible(false);
+    setBarTargetParagraph(-1);
   }, [chapterKey, resetBodyScrollbar, resetChrome]);
 
   /**
    * 更新当前可视句，并在用户拖动后记录阅读进度。
    *
    * - 取最小可视段落下标，避免快速滚动时把屏幕底部段落当成当前位置；
-   * - 无论是否写进度，都更新当前可视句，供底部“书签”按钮使用；
+   * - 无论是否写进度，都更新当前可视句，供听书入口按可视区首句起播；
    * - 恢复期间与用户尚未拖动时都不写进度，防止覆盖旧锚点。
    */
   const handleViewableItemsChanged = useCallback(
@@ -388,22 +413,24 @@ function ReaderScreen() {
     [isFollowingScroll, restoringRef, saveAnchor, updateVisibleSentence],
   );
 
-  /** 用户开始拖动：允许写进度，并清掉书签跳转的临时高亮 */
+  /** 用户开始拖动：隐藏操作栏，允许写进度，并清掉书签跳转的临时高亮 */
   const handleScrollBeginDrag = () => {
     userScrolledRef.current = true;
     clearHighlight();
     // 用户主动拖动：取消跟随滚动锁，后续进度写入按用户拖动处理
     releaseFollowLock();
+    setBarVisible(false);
     gesture.onScrollBeginDrag();
   };
 
   /**
-   * 正文滚动：始终更新滚动条偏移；
+   * 正文滚动：始终更新滚动偏移与滚动条；
    * 只有用户主动拖动、且不在进度恢复 / 听书模式时，才按方向更新顶栏与分章栏显隐，
    * 避免进入页面恢复进度或听书跟字自动滚动误隐藏栏位。
    */
   const handleBodyScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
       scrollBody(event);
       if (listen.listening || restoringRef.current || !userScrolledRef.current) {
         return;
@@ -457,7 +484,7 @@ function ReaderScreen() {
           chapter={chapter}
           paragraphs={paragraphs}
           paragraphSentenceStarts={paragraphSentenceStarts}
-          bookmarkedSentenceIndices={readerNav.bookmarkedSentenceIndices}
+          bookmarkedParagraphIndices={readerNav.bookmarkedParagraphIndices}
           highlightSentence={highlightSentence}
           speakingSentence={listen.listening ? listen.speakingSentence : null}
           onPressSentence={
@@ -558,14 +585,16 @@ function ReaderScreen() {
         />
       ) : null}
 
-      {/* 点击正文后出现的底部操作栏：上行听书 / 音频下载，下行目录 / 书签 / 设置；听书模式隐藏 */}
+      {/* 点击正文后出现的底部操作栏：上行听书 / 音频下载，下行目录 / 书签 / 设置；拖动正文或听书模式隐藏 */}
       <ReaderActionBar
         visible={!listen.listening && barVisible}
         // 操作栏贴住屏幕底部，只需安全区高度让按钮避开手势条
         bottomInset={insets.bottom}
         onPressCatalog={readerNav.openDrawer}
-        bookmarked={readerNav.bookmarkedSentenceIndices.has(visibleSentence)}
-        onPressBookmark={readerNav.toggleBookmark}
+        bookmarked={readerNav.bookmarkedParagraphIndices.has(
+          barTargetParagraph,
+        )}
+        onPressBookmark={() => readerNav.toggleBookmark(barTargetParagraph)}
         onPressSettings={() => setSettingsVisible(true)}
         onPressListen={handlePressListen}
         onPressAudioDownload={() =>

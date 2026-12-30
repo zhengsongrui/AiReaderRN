@@ -157,7 +157,7 @@ export function useReadingRestore({
     );
     const paragraphIndex = findParagraphBySentence(paragraphs, sentenceIndex);
 
-    // 当前可视句与本段首句对齐，后续收藏操作以落点段首为准
+    // 当前可视句与本段首句对齐，供听书入口按落点段首起播
     updateVisibleSentence(paragraphStartSentence(paragraphs, paragraphIndex));
 
     if (paragraphIndex <= 0) {
