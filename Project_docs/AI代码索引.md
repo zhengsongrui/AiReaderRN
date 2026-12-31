@@ -14,8 +14,8 @@
 
 - 形态：React Native 0.87.1 + React 19 + TypeScript，Android 端本地 TXT 小说阅读与听书应用。
 - 核心依赖：`@op-engineering/op-sqlite`（数据库）、`react-native-blob-util`（文件与下载）、`@react-native-documents/picker`（选文件）、`@react-navigation/native-stack`（路由）、`@callstack/slider`（滑块）、`react-native-svg`（图标）。
-- 应用入口：[`App.tsx`](../App.tsx:28)，根栈有 `Shelf` / `Reader` / `Settings` / `AudioManager` 四页，路由参数见 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:15)（`Settings` 可带 `tab` 初始 tab，`SettingsTabKey` 定义在同文件）。
-- 启动初始化：[`appInit.ts`](../src/services/common/appInit.ts:20) → [`getDb()`](../src/db/index.ts:23)（打开数据库并迁移）→ [`ensureReaderSettings()`](../src/db/readerSettingsRepo.ts:93) → [`ensureListenSettingsDefaults()`](../src/services/common/listenSettings.ts) + [`loadListenSettings()`](../src/services/common/listenSettings.ts) → [`clearPlaybackCaches()`](../src/services/reader/tts/playbackCache.ts)（清空播放缓存目录，下载音频不受影响）。初始化幂等，失败不缓存。
+- 应用入口：[`App.tsx`](../App.tsx:28)，根栈有 `Shelf` / `Reader` / `Settings` / `AudioManager` / `AiProofread` 五页，路由参数见 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:15)（`Settings` 可带 `tab` 初始 tab，`SettingsTabKey` 定义在同文件；`AiProofread` 可带一本书预选）。
+- 启动初始化：[`appInit.ts`](../src/services/common/appInit.ts:20) → [`getDb()`](../src/db/index.ts:23)（打开数据库并迁移）→ [`ensureReaderSettings()`](../src/db/readerSettingsRepo.ts:93) → [`ensureListenSettingsDefaults()`](../src/services/common/listenSettings.ts) + [`loadListenSettings()`](../src/services/common/listenSettings.ts) → [`loadProofreadConfig()`](../src/services/proofread/proofreadConfigStore.ts:1)（AI 精校配置预热，首次生成并固定 `clientId`） → [`clearPlaybackCaches()`](../src/services/reader/tts/playbackCache.ts)（清空播放缓存目录，下载音频不受影响）。初始化幂等，失败不缓存。
 - 平台边界：系统 TTS 与本地音频播放的原生模块只在 Android 实现；iOS 工程目录存在，但没有对应 TTS/播放器原生实现。
 - 常用命令：
   ```bash
@@ -52,15 +52,17 @@ AiReaderRN/
     ├── screens/                    # 页面：仅放页面装配、页面专属 Hook/组件/类型
     │   ├── ShelfScreen/            # 书架页
     │   ├── ReaderScreen/           # 阅读页
-    │   ├── SettingsScreen/         # 设置页：听书设置 + 缓存管理 + 壁纸管理 tab
-    │   └── AudioManagerScreen/     # 音频管理页：章节 / 句子下载与队列控制
+    │   ├── SettingsScreen/         # 设置页：听书设置 + 缓存管理 + 壁纸管理 + 精校设置 tab
+    │   ├── AudioManagerScreen/     # 音频管理页：章节 / 句子下载与队列控制
+    │   └── AiProofreadScreen/      # AI 精校页：模型测试 + 选书 + 开始 / 停止与进度 + 结果下载导入书架
     ├── theme/                      # 全局主题配色：colors.ts 导出 BRAND_COLORS（绿白主题）
     ├── services/                   # 不依赖 React 的业务逻辑，按使用场景归档
     │   ├── audio/                  # 音频下载：路径、下载队列、音频库（下载 / 删除 / 试听）
     │   ├── common/                 # 多场景共用：书键、解析状态、设置、流式解析
     │   ├── reader/                 # 阅读页：排版、锚点、书签、外观与壁纸、听书与 TTS
     │   ├── settings/               # 设置页：音色缓存与音色响应解析
-    │   └── shelf/                  # 书架：扫描、导入、删除、本机精校（polish/：规则 + 分片调度）、文件工具
+    │   ├── shelf/                  # 书架：扫描、导入、删除、本机精校（polish/：规则 + 分片调度）、源书解码、文件工具
+    │   └── proofread/              # AI 精校：接口封装、配置状态、纯规则与常量、结果导入书架
     └── types/                      # 跨业务公共类型（.types.ts）
 ```
 
@@ -83,13 +85,14 @@ AiReaderRN/
 - 导入：[`importBookFromPicker()`](../src/services/shelf/bookImporter.ts:16) → [`pickTxtFile()`](../src/services/shelf/txtPicker.ts:16) 选择 TXT → 校验扩展名 → [`getTargetPath()`](../src/services/shelf/booksDir.ts:21) 生成不冲突文件名 → 复制到 `books/` → 启动解析并重新扫描。用户取消返回 `null`。
 - 删除：[`deleteBook()`](../src/services/shelf/bookRemover.ts:15) 删除原书、派生正文、解析记录与已下载音频（[`deleteBookAudio()`](../src/services/audio/audioLibrary.ts)）；页面再调用 [`clearBookParse()`](../src/services/common/bookParseStore.ts:158) 清理内存状态并重新扫描。
 - 打开阅读：[`ShelfScreen.handleOpen`](../src/screens/ShelfScreen/index.tsx:39) 先 [`startBookParse()`](../src/services/common/bookParseStore.ts:176)，再跳转 `Reader`。
-- 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:23)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中「本机精校」已实现（另存新书），「AI精校」仍只关闭菜单。
+- 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:23)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中「本机精校」另存新书，「AI精校」跳 AI 精校页并预选该书（见 3.12）。书架页由 [`useShelfBooks`](../src/screens/ShelfScreen/hooks/useShelfBooks.ts:1) 的 `useFocusEffect` 在返回时重新扫描（AI 精校页导入新书后返回即可见；首次进入仍走挂载扫描，不重复扫）。
 - 本机精校（纯代码，独立分支模块）：入口 [`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16) → 页面 Hook [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:20) → 服务 [`polishBookCopy`](../src/services/shelf/bookPolisher.ts:102)。源书只读，输出 `books/{原名}_本机精校版.txt`，重名经 [`getTargetPath`](../src/services/shelf/booksDir.ts:21) 追加序号；精校中行内显示百分比与「取消」，成功后启动新书解析并刷新书架。
 - 分片调度（不卡 UI 的关键）：[`sliceRunner.ts`](../src/services/shelf/polish/sliceRunner.ts:17) 按字符批 `POLISH_SLICE_CHARS=32KB`、行批 `POLISH_SLICE_LINES=2000` 切片，[`sliceTextChunks`](../src/services/shelf/polish/sliceRunner.ts:82) / [`sliceLines`](../src/services/shelf/polish/sliceRunner.ts:116) 在片间 `setTimeout(0)` 让出主线程、上报进度、检查取消并抛出 [`PolishCancelledError`](../src/services/shelf/polish/sliceRunner.ts:23)。**规则里禁止**：大数组 `shift/unshift`、长串反复 `+=`、每行重建正则。
   - 规则流水线 [`polishText`](../src/services/shelf/polish/polishText.ts:43)（异步）：[`normalizeText`](../src/services/shelf/polish/normalizeText.ts:132)（BOM / 零宽 / 控制字符 / CRLF / 空白 / 空行）→ [`normalizeWidth`](../src/services/shelf/polish/normalizeWidth.ts:191)（全角字母数字转半角、中文语境半角标点转全角、省略号统一）→ [`repairHeadings`](../src/services/shelf/polish/repairHeadings.ts:232)（行内标题与粘连标题拆成独立行）→ [`joinSentenceLines`](../src/services/shelf/polish/joinSentenceLines.ts:81)（一句话内汉字之间的换行符去掉；两侧任一是空行或标题行则跳过；可用 `options.mergeSentenceLines=false` 关闭）→ [`repairParagraphs`](../src/services/shelf/polish/repairParagraphs.ts:159)（超长行复用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句，对话独立成段，无标点硬切）→ [`generateChapters`](../src/services/shelf/polish/generateChapters.ts:78)（无标题且超过 3000 字按段落切章插入 `第N章`）。顺序约束：`joinSentenceLines` 必须在 `repairParagraphs` 之前，合并出的超长行由其按句标点重分段，才能保持「每段 ≤ 200 字」与二次精校幂等。每条规则同时导出「行处理器」`createXxxProcessor()`（`push(line)` / `finish()`），同步入口与分片调度共用同一套逐行实现，整篇与分片结果一致。
   - 阈值与标题规则集中在 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)；标题判定 [`headingRules.ts`](../src/services/shelf/polish/headingRules.ts:10) 与解析器同口径；类型见 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:1)。
   - 不变量：源书只读、不写数据库、不改解析与阅读链路；新书统一 UTF-8 无 BOM / LF；先空文件再 256KB 分块追加，失败或取消只清理目标半成品；流水线全程保持「行数组」形态、最后只 join 一次；规则确定且二次精校幂等。
   - 测试相关：[`textPolish.test.ts`](../__tests__/textPolish.test.ts:1)、[`bookPolisher.test.ts`](../__tests__/bookPolisher.test.ts:1)。
+  - 文本精校规则规范（供后端/其他语言实现使用的纯规则说明：输入输出契约、6 条规则逐条判定、阈值、字符集与回归样例）：[本机精校规则说明](./本机精校规则说明.md)。
 - 测试相关：[`bookRemover.test.ts`](../__tests__/bookRemover.test.ts)。
 
 ### 3.2 流式解析、章节索引与正文读取
@@ -206,7 +209,7 @@ AiReaderRN/
 - 设置状态：[`listenSettings.ts`](../src/services/common/listenSettings.ts:1) 是内存单例 + 订阅；默认值/引擎清单在 [`listenSettings.constants.ts`](../src/services/common/listenSettings.constants.ts:32)，默认 `DEFAULT_LISTEN_SETTINGS` 在 [`listenSettings.constants.ts`](../src/services/common/listenSettings.constants.ts:42)。
 - 参数规整：`clampTtsSpeed` / `formatTtsSpeed` / `clampTtsPrefetchCount` / `formatTtsPrefetchCount`，以及按引擎取语速/预取数的 `getEngineSpeed`、`engineSpeedPatch`、`getEnginePrefetchCount` 均在 [`listenSettings.ts`](../src/services/common/listenSettings.ts:26)。语气 TTS 的浓度、模式、八维向量规整在 [`emotionTtsSettings.ts`](../src/services/common/emotionTtsSettings.ts:39)。
 - 设置持久化：[`listenSettingsRepo.ts`](../src/db/listenSettingsRepo.ts:21) 的 `listen_settings` 表，主键 `id = 1` 的全局单行，各引擎字段平铺；[`loadListenSettingsRecord`](../src/db/listenSettingsRepo.ts:80)、[`saveListenSettingsRecord`](../src/db/listenSettingsRepo.ts:114)、[`ensureListenSettingsRecord`](../src/db/listenSettingsRepo.ts:122)。
-- 设置页入口：[`SettingsScreen`](../src/screens/SettingsScreen/index.tsx:34) → [`ListenSettingsTab`](../src/screens/SettingsScreen/modules/ListenSettingsTab/index.tsx:31)（壁纸管理 tab 见 3.11）：
+- 设置页入口：[`SettingsScreen`](../src/screens/SettingsScreen/index.tsx:34) → [`ListenSettingsTab`](../src/screens/SettingsScreen/modules/ListenSettingsTab/index.tsx:31)（壁纸管理 tab 见 3.11、精校设置 tab 见 3.12）：
   - 外层负责引擎选择、试听状态、试听序号防竞态、离开页面停止试听；试听通过 `ttsClient.speakText(PREVIEW_TEXT)`。
   - CloneTTS 表单：[`CloneTtsForm.tsx`](../src/screens/SettingsScreen/modules/ListenSettingsTab/clonetts/CloneTtsForm.tsx:50)，读取 `GET {baseUrl}/api/voices`，音色解析 [`parseCloneTtsVoices`](../src/services/settings/ttsVoiceParsers.ts:12)。
   - 语气 TTS 表单：[`EmotionTtsForm.tsx`](../src/screens/SettingsScreen/modules/ListenSettingsTab/emotiontts/EmotionTtsForm.tsx:63)，读取 `GET {baseUrl}/voices`，音色解析 [`parseEmotionTtsVoices`](../src/services/settings/ttsVoiceParsers.ts:32)，模式选项与维度标签在 [`emotionTts.constants.ts`](../src/screens/SettingsScreen/modules/ListenSettingsTab/emotiontts/emotionTts.constants.ts:10)。
@@ -252,9 +255,27 @@ AiReaderRN/
 - 不变式：`wallpaperStore` 快照数组始终按 `sortOrder` 升序（即阅读页自上而下顺序），重排后排序值归一下标；写操作一律「写库成功后再更新快照」，失败只抛错、快照保持原状；快照未变化时返回同一引用；库里只存文件名；启用 / 删除只在设置页壁纸管理做；正文滚动百分比基于估算内容高（与滚动条一致），允许少量误差。
 - 测试相关：[`wallpaperRules.test.ts`](../__tests__/wallpaperRules.test.ts)、[`wallpaperRepo.test.ts`](../__tests__/wallpaperRepo.test.ts)、[`wallpaperImporter.test.ts`](../__tests__/wallpaperImporter.test.ts)、[`wallpaperStore.test.ts`](../__tests__/wallpaperStore.test.ts)。
 
+### 3.12 AI 精校（配置 / 接口调用 / 进度 / 结果导入书架）
+
+- 接口文档：[`AI精校接口文档.md`](../docs/AI精校接口文档.md:1)（5 个 `novel/proofread*` 接口；客户端只调用，不改服务端）。
+- 数据与配置：迁移 v13 新增 `proofread_settings`（单行：服务地址 / `clientId` / 选中模型）与 `proofread_models`（模型列表：请求地址 / KEY / 模型名称），读写映射在 [`proofreadRepo.ts`](../src/db/proofreadRepo.ts:1)。
+- 公共状态 [`proofreadConfigStore.ts`](../src/services/proofread/proofreadConfigStore.ts:1)：模块单例 + 订阅 + 不可变快照（与 `listenSettings` / `wallpaperStore` 同风格）。`loadProofreadConfig` 幂等读库（并发共用同一 Promise、失败清任务可重试），`clientId` 为空或非法时生成一次并写回后固定不变；选中模型已不存在时归零；写操作一律「写库成功后再更新快照」。页面通过 [`useProofreadConfig`](../src/hooks/useProofreadConfig.ts:1) 接入，`appInit` 启动时预热。
+- 接口封装 [`proofreadApi.ts`](../src/services/proofread/proofreadApi.ts:1)：`startProofread`（整本 UTF-8 纯文本请求体 + 三个 `X-AI-*` 头；`202 → { kind: 'started' }`、`409 → { kind: 'busy', job }`、其余抛 `ProofreadApiError` 并优先取服务端 `error` 文案）、`getProofreadStatus`（全局单任务无需 jobId，`idle` 归一为完整空快照）、`stopProofread`、`listProofreadFiles`、`downloadProofreadFileTo`（blob-util 落盘 `destPath.part` → `fs.mv` 重命名，失败清 `.part`，返回字节数）；网络不可达 / 超时统一为「无法连接 AI 精校服务」且 `status = 0`。
+- 纯规则 [`proofreadRules.ts`](../src/services/proofread/proofreadRules.ts:1)（服务地址 / 请求地址规整与校验、模型草稿校验与规整、`clientId` 生成与校验）；阈值与文案集中在 [`proofread.constants.ts`](../src/services/proofread/proofread.constants.ts:1)（默认服务地址 `http://127.0.0.1:8999`、轮询 2.5s、连续失败上限 3、测试样本文本、新书后缀 `_AI精校版`）。
+- 源书解码复用 [`readBookText`](../src/services/shelf/readBookText.ts:1)（本机精校与 AI 精校共用，编码识别与解析链路同口径）。
+- 结果导入书架 [`proofreadImport.ts`](../src/services/proofread/proofreadImport.ts:1)：命名 `{原名去 .txt}_AI精校版.txt`，重名由 [`getTargetPath`](../src/services/shelf/booksDir.ts:21) 追加序号，下载失败清理目标半成品；只写文件不写数据库，由书架页重新扫描后出现。
+- 设置页 tab：[`ProofreadSettingsTab`](../src/screens/SettingsScreen/modules/ProofreadSettingsTab/index.tsx:1)（服务地址保存、模型增删改 + 删除二次确认、底部「进入 AI 精校」），tab key `proofread` 在 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:12)。
+- AI 精校页 [`AiProofreadScreen`](../src/screens/AiProofreadScreen/index.tsx:1)：四个区块由 `modules/` 提供 —— `ModelPicker`（单选模型 + 「测试」）、`BookPicker`（书架单选，路由带入的书预选）、`JobProgress`（状态 / 百分比进度条 / 块数 / 耗时 + 开始与停止）、`ResultFileList`（结果文件名、大小、剩余天数 + 「下载并导入书架」）。
+  - 任务编排 [`useProofreadJob`](../src/screens/AiProofreadScreen/hooks/useProofreadJob.ts:1)：开始 = `readBookText` 整本解码 → `startProofread` → `setTimeout` 链按 2.5s 轮询（非 `setInterval`，避免请求重叠）；`done / cancelled / failed / idle` 一律收敛停轮询；网络失败保留上次进度、连续 3 次才停；`409` 直接用 `body.job` 展示进度；停止成功后清空本地进度，停止返回 `409` 同样清空。
+  - 测试（方案 A）：`testModel` 用内置样本文本发起真实任务，拿到 `202` 立刻 `stopProofread` 中止并删任务目录，能拿到 `202` 即判定「精校服务 + 该模型」可调通；`409` 时不打断他人任务，只提示并同步进度。
+  - 文件与书籍：[`useProofreadFiles`](../src/screens/AiProofreadScreen/hooks/useProofreadFiles.ts:1)（配置就绪自动拉列表、导入成功 / 失败用 `Alert`、`404` 自动刷新列表）、[`useProofreadBooks`](../src/screens/AiProofreadScreen/hooks/useProofreadBooks.ts:1)（扫 `listShelfBooks` 单选）。
+- 入口：设置页「精校设置」tab 的「进入 AI 精校」按钮；书架条目的 [`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)「AI精校」→ [`ShelfScreen.handlePressAiProofread`](../src/screens/ShelfScreen/index.tsx:60) 跳 `AiProofread` 并带该书。
+- 不变量：`clientId` 生成后固定不变（服务端按它索引结果）；AI 参数只在发起任务的三个 `X-AI-*` 请求头里出现，不进日志与提示文案，KEY 界面只显示「已设置 / 未设置」；`test` 不得中止他人的任务；轮询在卸载与状态收敛时停止。
+- 测试相关：[`proofreadApi.test.ts`](../__tests__/proofreadApi.test.ts:1)、[`proofreadRules.test.ts`](../__tests__/proofreadRules.test.ts:1)、[`proofreadConfigStore.test.ts`](../__tests__/proofreadConfigStore.test.ts:1)、[`proofreadImport.test.ts`](../__tests__/proofreadImport.test.ts:1)。
+
 ## 4. 数据库与迁移
 
-- 连接与迁移入口：[`getDb()`](../src/db/index.ts:23) 首次打开数据库时执行 [`migrate()`](../src/db/migrations.ts:238)；版本号保存在 `PRAGMA user_version`，当前 `SCHEMA_VERSION = 12`（连接时已开启 `PRAGMA foreign_keys = ON`，删书走外键级联）。
+- 连接与迁移入口：[`getDb()`](../src/db/index.ts:23) 首次打开数据库时执行 [`migrate()`](../src/db/migrations.ts:238)；版本号保存在 `PRAGMA user_version`，当前 `SCHEMA_VERSION = 13`（连接时已开启 `PRAGMA foreign_keys = ON`，删书走外键级联）。
 - 表结构总览：
 
 | 表 | 引入版本 | 用途 | 主键 / 关键点 |
@@ -267,6 +288,8 @@ AiReaderRN/
 | `listen_settings` | v7 ~ v11 | 全局听书设置与多引擎参数 | `id = 1` 单行；v11 含 `download_engine_id`；按真实列自愈补齐 |
 | `audio_downloads` | v11 | 已下载完成的句子音频记录 | `(book_key, chapter_start, sentence_index)`；只存 `extension`；外键级联删书 |
 | `wallpapers` | v12 | 阅读背景壁纸列表 | `id` 自增；只存 `file_name` 与像素宽高；`sort_order` 升序即展示顺序；`enabled = 1` 才展示 |
+| `proofread_settings` | v13 | AI 精校配置（服务地址 / `client_id` / 选中模型） | `id = 1` 单行；`client_id` 首次生成后固定 |
+| `proofread_models` | v13 | AI 模型列表（请求地址 / KEY / 模型名称） | `id` 自增；按 id 升序即展示顺序 |
 
 - `listen_settings` 自愈：列定义集中在 [`LISTEN_SETTINGS_COLUMN_DDL`](../src/db/migrations.ts:114)，[`buildListenSettingsRepairStatements()`](../src/db/migrations.ts:160) 按现有列计算缺失 `ALTER`，[`repairListenSettings()`](../src/db/migrations.ts:175) 表缺失就建表、缺列就补列；v8 ~ v11 不再分别维护重复 DDL。列清单必须与 [`listenSettingsRepo.ts`](../src/db/listenSettingsRepo.ts:21) 的 `SETTINGS_COLUMNS` 保持一致。
 - 迁移规则：旧版本的 `V1` ~ `V7` 语句已固定，不要回改；新增表或列时追加 `if (version < N)` 并自增 `SCHEMA_VERSION`；若涉及 `listen_settings` 的新增列，除追加版本外还要同步更新 `LISTEN_SETTINGS_COLUMN_DDL` 与仓储列，保证老设备自愈（v11 的 `download_engine_id` 即按此办理）。
@@ -284,6 +307,7 @@ AiReaderRN/
 - 音频下载：文件名只在 `audioPaths` 生成，数据库只存 `extension`；下载完成顺序固定为「写 `.part` → 重命名 → 写库」，失败与取消只清 `.part`；队列瞬时状态只在内存，页面按 `snapshot.revision` 刷新已下载记录；试听与「音频播放」引擎共用 `ttsPlayerNative`；播放缓存目录由引擎配置派生并在启动时清空。
 - 配色：主题绿统一取 [`BRAND_COLORS`](../src/theme/colors.ts:12)（Tailwind Emerald 色阶：`PRIMARY #10B981` 填充、`PRIMARY_TEXT #059669` 白底文字与图标、`SOFT_BG #ECFDF5` 选中浅底、`BORDER #A7F3D0` 选中描边、`COVER_BG #D1FAE5` 封面占位底）；中性灰、危险红、阅读高亮与深色底栏不属于主题色。改主题色只改 `theme/colors.ts`。
 - 阅读壁纸：`wallpapers` 只存 `file_name` 与像素宽高，路径由 `wallpaperPaths` 推导（整个壁纸服务归档在 `services/reader/wallpaper/`：壁纸是阅读外观资源，设置页只是管理入口）；`wallpaperStore` 快照数组始终按 `sortOrder` 升序，重排后排序值归一下标；排序值只由「新增追加到末尾」与 `applyReorder`（设置页网格长按拖动，整表重排）改动；写操作一律「写库成功后再更新快照」；启用 / 删除只在设置页壁纸管理做；快照未变化时必须返回同一引用。
+- AI 精校：配置只有 `proofreadConfigStore` 一份，写操作「写库成功后再更新快照」；`clientId` 首次生成后固定不变（换掉就查不到服务端历史结果）；AI 参数只出现在发起任务的 `X-AI-*` 请求头里，不进日志与提示；5 个接口的调用与错误归一全部在 `proofreadApi`；任务进度只在页面内存（`useProofreadJob`）；结果导入固定「先写 `.part` → 重命名 → 由书架页重新扫描」，不写数据库；服务端为全局单任务，`409` 必须展示返回的 `job` 进度而不是报错。
 
 ## 6. 按任务修改的落点
 
@@ -345,7 +369,18 @@ AiReaderRN/
 - 统计字段（`repairedHeadings` / `joinedLines` / `splitParagraphs` / `normalizedWidths`）定义在 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:48)，由各规则返回、在 [`polishText`](../src/services/shelf/polish/polishText.ts:43) 汇总；运行钩子与处理器类型在同文件 [`PolishRunHooks`](../src/services/shelf/polish/types/polish.types.ts:11) / [`LineProcessor`](../src/services/shelf/polish/types/polish.types.ts:42)。
 - 性能底线：单次同步片段不超过 [`POLISH_SLICE_CHARS`](../src/services/shelf/polish/sliceRunner.ts:17) / [`POLISH_SLICE_LINES`](../src/services/shelf/polish/sliceRunner.ts:20)，禁止大数组 `shift/unshift`、长串反复 `+=`、每行重建正则；回归用例见 `textPolish.test.ts` 的「大文本线性耗时」。
 - 标题规则必须与解析器 [`chapterIndexBuilder.ts`](../src/services/common/parse/chapterIndexBuilder.ts:16) 同口径；改标题正则后回归 `textPolish.test.ts` 与 `bookParser.test.ts`。
-- IO 与命名在 [`bookPolisher.ts`](../src/services/shelf/bookPolisher.ts:102)（只写新文件，写入按 256KB 分块并检查取消），页面编排在 [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:20)（进度 + 取消），入口在 `BookMoreSheet` / `ShelfScreen`。
+- IO 与命名在 [`bookPolisher.ts`](../src/services/shelf/bookPolisher.ts:102)（只写新文件，写入按 256KB 分块并检查取消），源书解码在 [`readBookText.ts`](../src/services/shelf/readBookText.ts:1)（AI 精校共用），页面编排在 [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:20)（进度 + 取消），入口在 `BookMoreSheet` / `ShelfScreen`。
+
+### 修改 AI 精校（配置 / 接口 / 页面 / 导入）
+
+- 协议与错误归一：改 [`proofreadApi.ts`](../src/services/proofread/proofreadApi.ts:1)（5 个接口、`202 / 409` 分支、下载 `.part → mv`）；改协议前先读 [`AI精校接口文档.md`](../docs/AI精校接口文档.md:1)。
+- 常量与校验：默认服务地址、轮询间隔、连续失败上限、测试样本文本与 `_AI精校版` 后缀在 [`proofread.constants.ts`](../src/services/proofread/proofread.constants.ts:1)；地址 / 草稿校验与 `clientId` 生成在 [`proofreadRules.ts`](../src/services/proofread/proofreadRules.ts:1)。
+- 配置持久化：`proofread_settings` / `proofread_models` 列见 [`migrations.ts`](../src/db/migrations.ts:145) 的 `V13_STATEMENTS`，读写映射在 [`proofreadRepo.ts`](../src/db/proofreadRepo.ts:1)；改列需自增 `SCHEMA_VERSION` 并追加 `if (version < N)`。
+- 配置状态与联动：改 [`proofreadConfigStore.ts`](../src/services/proofread/proofreadConfigStore.ts:1)（加载、`clientId` 固定语义、选中项失效归零、写库失败不改快照）。
+- 结果导入：改 [`proofreadImport.ts`](../src/services/proofread/proofreadImport.ts:1)（命名与重名避让、失败清理）；改 [`readBookText.ts`](../src/services/shelf/readBookText.ts:1) 会同时影响本机精校，需回归 `bookPolisher.test.ts`。
+- 页面：任务与轮询在 [`useProofreadJob`](../src/screens/AiProofreadScreen/hooks/useProofreadJob.ts:1)，文件列表与导入在 [`useProofreadFiles`](../src/screens/AiProofreadScreen/hooks/useProofreadFiles.ts:1)，书单在 [`useProofreadBooks`](../src/screens/AiProofreadScreen/hooks/useProofreadBooks.ts:1)，展示组件在 `AiProofreadScreen/modules/`；配置表单在 [`ProofreadSettingsTab`](../src/screens/SettingsScreen/modules/ProofreadSettingsTab/index.tsx:1)；入口在 [`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16) 与 [`SettingsScreen`](../src/screens/SettingsScreen/index.tsx:27) 的 `SETTINGS_TABS`。
+- 路由：`AiProofread` 与 `SettingsTabKey` 的 `proofread` 在 [`navigation.types.ts`](../src/navigation/types/navigation.types.ts:12)，页面注册在 [`App.tsx`](../App.tsx:48)。
+- 测试：`proofreadApi.test.ts`、`proofreadRules.test.ts`、`proofreadConfigStore.test.ts`、`proofreadImport.test.ts`。
 
 ### 修改音频下载、音频库或音频播放
 
@@ -379,12 +414,12 @@ Jest 的模块桩在 `__mocks__/` 与 `jest.setup.js`；涉及 TTS/设置/解析
 
 ## 8. 文档入口与已明确未实现项
 
-- 外部接口文档：`docs/` 下有 [`小说TTS接口文档.md`](../docs/小说TTS接口文档.md:1)、[`语气TTS接口文档.md`](../docs/语气TTS接口文档.md:1)、[`indextts语音服务接口.md`](../docs/indextts语音服务接口.md:1)；改协议前先读对应文档。
+- 外部接口文档：`docs/` 下有 [`小说TTS接口文档.md`](../docs/小说TTS接口文档.md:1)、[`语气TTS接口文档.md`](../docs/语气TTS接口文档.md:1)、[`indextts语音服务接口.md`](../docs/indextts语音服务接口.md:1)、[`AI精校接口文档.md`](../docs/AI精校接口文档.md:1)（整本精校 5 个 `novel/proofread*` 接口，源文见 [`API.md`](../docs/API.md:321)）；改协议前先读对应文档。
 - 功能设计：[`音频下载与播放设计.md`](./音频下载与播放设计.md:1) 记录音频下载 / 音频库 / 音频播放的设计与取舍。
 - 历史资料：[`上一版阅读器设计参考文档`](../上一版阅读器设计参考文档/V2功能文档.md:1) 仅作追溯，不要据此假设当前实现；与代码不一致时以代码和本索引为准。
 - 当前明确未实现或仅占位：
   - 阅读页：点句选中 V09。
-  - 书架：导入进度与取消（V04 后半）；AI 精校（本机精校 V31 已实现并改为分片异步，「AI精校」菜单仍只关闭；阅读页原「精校」示例入口已随底部操作栏改版移除）。
+  - 书架：导入进度与取消（V04 后半）；本机精校已实现（V31，分片异步）；AI 精校已实现（见 3.12）；阅读页原「精校」示例入口已随底部操作栏改版移除。
   - 听书：音频焦点、长句切块、后台前台服务、跨启动的播放进度持久化；听书位置不写入阅读进度。
   - 音频下载：断点续传、导出/分享、下载并发调节、`chapterStart` 失效后的自动清理。
   - 平台：iOS 端 TTS 与本地音频播放原生模块未实现。

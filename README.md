@@ -59,6 +59,12 @@ AiReaderRN/
     │   │   └── modules/
     │   │       ├── AudioChapterItem.tsx   # 章节行与句子行组件
     │   │       └── Checkbox.tsx           # 勾选框（未选描边白底 / 已选主色底白勾）
+    │   ├── AiProofreadScreen/  # AI 精校页（模型测试、选书、开始 / 停止与进度、结果下载导入书架）
+    │   │   ├── index.tsx
+    │   │   ├── styles.ts
+    │   │   ├── hooks/          # useProofreadJob / useProofreadFiles / useProofreadBooks
+    │   │   ├── types/          # Hook 返回值与提示结构
+    │   │   └── modules/        # ModelPicker / BookPicker / JobProgress / ResultFileList
     │   └── SettingsScreen/     # 系统设置页
     │       ├── index.tsx
     │       ├── styles.ts
@@ -71,7 +77,8 @@ AiReaderRN/
     │           │   ├── clonetts/        # CloneTTS 参数表单
     │           │   └── emotiontts/      # 语气 TTS 参数表单与展示常量
     │           ├── CacheManagerTab/     # 缓存管理 tab（按书占用、清空单本 / 全部、进入音频管理页）
-    │           └── WallpaperManagerTab/ # 壁纸管理 tab（上传、点击启用、长按删除，3 列方块缩略图）
+    │           ├── WallpaperManagerTab/ # 壁纸管理 tab（上传、点击启用、长按删除，3 列方块缩略图）
+    │           └── ProofreadSettingsTab/# 精校设置 tab（服务地址、模型增删改、进入 AI 精校）
     ├── theme/                  # 全局主题配色（绿白主题）
     │   └── colors.ts           # 品牌绿色 token：PRIMARY / PRIMARY_TEXT / SOFT_BG / BORDER / COVER_BG
     ├── services/               # 纯 JS 业务逻辑，按场景归类
@@ -80,8 +87,9 @@ AiReaderRN/
     │   │   └── parse/          # 编码识别、解码、分章、派生正文与解析类型
     │   ├── reader/             # 阅读页（分章、排版、锚点、书签、外观及常量、wallpaper/ 壁纸（路径、排布与顺序、导入、状态）、listen/、tts/）
     │   ├── settings/           # 设置页（音色列表缓存与音色响应解析）
-    │   └── shelf/              # 书架（扫描、导入、删除、本机精校、文件选择与工具）
-    │       └── polish/         # 本机精校纯函数与分片调度（清理、全半角、标题修复、段落修复、自动分章）
+    │   ├── shelf/              # 书架（扫描、导入、删除、本机精校、源书整本解码、文件选择与工具）
+    │   │   └── polish/         # 本机精校纯函数与分片调度（清理、全半角、标题修复、段落修复、自动分章）
+    │   └── proofread/          # AI 精校（接口封装、配置状态、纯规则与常量、结果导入书架）
     └── types/                  # 公共类型（跨业务共用）
         ├── audio.types.ts
         ├── book.types.ts
@@ -100,8 +108,8 @@ AiReaderRN/
 - `src/components/`：被两个及以上页面共用的展示组件（如 `SettingIcon`、`ActionIcon`、`TtsSpeedStepper`）。
 - `src/theme/`：全局主题配色统一放这里，`colors.ts` 导出 `BRAND_COLORS`（Tailwind Emerald 绿白色阶：主色 `#10B981`、文字绿 `#059669`、浅底 `#ECFDF5`、描边 `#A7F3D0`）；页面样式引用 token，不写死主题色十六进制值。
 - `src/screens/<页面>/hooks/`：只服务单个页面的 Hook 放在页面内，避免顶层 `hooks` 膨胀。
-- `src/hooks/`：仅存放被两个及以上页面共用的 Hook（如 `useBookParseState`、`useListenSettings`）。
-- `src/services/<场景>/`：不依赖 React 组件的纯函数按使用场景归类；跨场景共用的放 `common/`。壁纸归 `reader/`（阅读外观资源，设置页只是管理入口）。
+- `src/hooks/`：仅存放被两个及以上页面共用的 Hook（如 `useBookParseState`、`useListenSettings`、`useProofreadConfig`）。
+- `src/services/<场景>/`：不依赖 React 组件的纯函数按使用场景归类；跨场景共用的放 `common/`。壁纸归 `reader/`（阅读外观资源，设置页只是管理入口）；AI 精校归 `proofread/`（设置页与 AI 精校页共用，含接口封装与配置状态）。
 - `src/screens/<页面>/modules/`：页面内部组件各自独立目录，组件与样式文件成对出现；模块内部共享 TSX 组件放模块的 `modules/`，共享 TS 文件放模块的 `common/`（如 `ListenSettingsTab/modules/VoiceField.tsx`、`ListenSettingsTab/common/useVoiceList.ts`），私有子组件可作同目录文件并复用本模块样式（如 `ReaderDrawer/CatalogTab.tsx`）。
 - `src/types/*.types.ts`：仅被两个及以上业务使用的类型才放最外层公共 `types`；按业务或引擎拆分（如 `cloneTts.types.ts`、`emotionTts.types.ts`）。
 - `src/screens/<页面>/types/`：页面专属类型放页面内，并按业务拆分（如 `bookmarks.types.ts`、`readerChrome.types.ts`、`readerDrawer.types.ts`），不按 hooks / components 分层。

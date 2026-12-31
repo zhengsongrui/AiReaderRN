@@ -8,6 +8,7 @@
 
 import { getDb } from '../../db';
 import { ensureReaderSettings } from '../../db/readerSettingsRepo';
+import { loadProofreadConfig } from '../proofread/proofreadConfigStore';
 import { DEFAULT_READER_SETTINGS } from '../reader/readerStyle.constants';
 import { clearPlaybackCaches } from '../reader/tts/playbackCache';
 import {
@@ -27,6 +28,8 @@ export function initApp(): Promise<void> {
       // 听书设置默认值与预加载：设置页打开前内存已有最新配置
       await ensureListenSettingsDefaults();
       await loadListenSettings().catch(() => {});
+      // AI 精校配置预热：首次启动生成并固定 clientId，精校设置页打开前已有最新配置
+      await loadProofreadConfig().catch(() => {});
       // 播放缓存每次启动清空：此时还没有引擎实例，异步执行不阻塞启动
       clearPlaybackCaches().catch(() => {});
     })().catch(error => {

@@ -2,8 +2,8 @@
  * 系统设置页
  *
  * - 独立页面：从书架页右上角或阅读页顶栏右上角进入。
- * - 顶部返回 + 标题，下方 tab 栏；当前有「听书设置」「缓存管理」「壁纸管理」三个 tab，后续可追加。
- * - 本文件只做页面骨架与 tab 切换，具体设置项放在 ListenSettingsTab / CacheManagerTab / WallpaperManagerTab 模块。
+ * - 顶部返回 + 标题，下方 tab 栏；当前有「听书设置」「缓存管理」「壁纸管理」「精校设置」四个 tab，后续可追加。
+ * - 本文件只做页面骨架与 tab 切换，具体设置项放在 ListenSettingsTab / CacheManagerTab / WallpaperManagerTab / ProofreadSettingsTab 模块。
  * - 路由参数可指定初始 tab：阅读设置弹窗的「壁纸设置」入口直达壁纸管理。
  */
 
@@ -20,6 +20,7 @@ import type {
 } from '../../navigation/types/navigation.types';
 import CacheManagerTab from './modules/CacheManagerTab';
 import ListenSettingsTab from './modules/ListenSettingsTab';
+import ProofreadSettingsTab from './modules/ProofreadSettingsTab';
 import WallpaperManagerTab from './modules/WallpaperManagerTab';
 import { styles } from './styles';
 
@@ -28,6 +29,7 @@ const SETTINGS_TABS: ReadonlyArray<{ key: SettingsTabKey; label: string }> = [
   { key: 'listen', label: '听书设置' },
   { key: 'cache', label: '缓存管理' },
   { key: 'wallpaper', label: '壁纸管理' },
+  { key: 'proofread', label: '精校设置' },
 ];
 
 /** 系统设置页：返回 + tab 栏 + 当前 tab 内容 */
@@ -85,11 +87,12 @@ function SettingsScreen() {
         })}
       </View>
 
-      {/* 内容区：听书设置 / 缓存管理 / 壁纸管理 */}
+      {/* 内容区：听书设置 / 缓存管理 / 壁纸管理 / 精校设置 */}
       <View style={styles.content}>
         {activeTab === 'listen' ? <ListenSettingsTab /> : null}
         {activeTab === 'cache' ? <CacheManagerTab /> : null}
         {activeTab === 'wallpaper' ? <WallpaperManagerTab /> : null}
+        {activeTab === 'proofread' ? <ProofreadSettingsTab /> : null}
       </View>
     </View>
   );

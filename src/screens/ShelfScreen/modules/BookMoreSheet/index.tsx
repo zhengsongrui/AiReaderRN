@@ -7,7 +7,7 @@
  * - 职责：只做展示与向上抛事件；删除确认与文件删除等业务仍由书架页负责。
  */
 
-import { Alert, Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { BookMoreSheetProps } from '../../types/shelfBooks.types';
@@ -18,15 +18,10 @@ function BookMoreSheet({
   onClose,
   onDelete,
   onPolish,
+  onAiProofread,
 }: BookMoreSheetProps) {
   // 底部安全区：避免菜单"取消"项被 Android 导航栏 / iOS 手势条压住
   const insets = useSafeAreaInsets();
-
-  /** 未实现入口：先关闭菜单再提示，避免 Alert 被 Modal 遮挡 */
-  const showComingSoon = (label: string) => {
-    onClose();
-    Alert.alert(`${label}开发中`, '该功能暂未开放');
-  };
 
   return (
     <Modal
@@ -57,10 +52,10 @@ function BookMoreSheet({
             <Text style={styles.itemText}>本机精校</Text>
           </Pressable>
 
-          {/* AI精校：暂未实现，点击给出明确提示 */}
+          {/* AI精校：跳转 AI 精校页并预选当前书，执行流程由 AI 精校页负责 */}
           <Pressable
             style={styles.item}
-            onPress={() => showComingSoon('AI精校')}
+            onPress={() => book && onAiProofread(book)}
             accessibilityRole="button"
             accessibilityLabel="AI精校"
           >

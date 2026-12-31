@@ -6,7 +6,8 @@
  * - 只做数据层，不涉及路由跳转（跳转仍由书架页负责）。
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import {
@@ -43,6 +44,21 @@ export function useShelfBooks(): ShelfBooksResult {
       })
       .catch(() => Alert.alert('读取书架失败，请稍后重试'));
   }, []);
+
+  // 首次进入页面的焦点回调跳过：挂载扫描已在上面发起，避免同一次进入扫描两遍
+  const firstFocusRef = useRef(true);
+  // 从其它页面（如 AI 精校页导入新书）返回书架时重新扫描，保证新条目立刻可见
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocusRef.current) {
+        firstFocusRef.current = false;
+        return;
+      }
+      listShelfBooks()
+        .then(list => setBooks(list))
+        .catch(() => Alert.alert('读取书架失败，请稍后重试'));
+    }, []),
+  );
 
   // 导入：复制成功后启动解析，再重新扫描目录
   const importBook = async () => {

@@ -14,13 +14,14 @@ import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { RootStackParamList } from './src/navigation/types/navigation.types';
+import AiProofreadScreen from './src/screens/AiProofreadScreen';
 import AudioManagerScreen from './src/screens/AudioManagerScreen';
 import ReaderScreen from './src/screens/ReaderScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import ShelfScreen from './src/screens/ShelfScreen';
 import { initApp } from './src/services/common/appInit';
 
-/** 根栈：书架、阅读、设置与音频管理页 */
+/** 根栈：书架、阅读、设置、音频管理与 AI 精校页 */
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 /** 根背景色：页面未铺满时的兜底色 */
@@ -49,6 +50,7 @@ function App() {
           <Stack.Screen name="Reader" component={ReaderScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="AudioManager" component={AudioManagerScreen} />
+          <Stack.Screen name="AiProofread" component={AiProofreadScreen} />
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

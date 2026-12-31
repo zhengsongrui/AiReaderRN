@@ -8,7 +8,7 @@
 import type { DB } from '@op-engineering/op-sqlite';
 
 /** 当前结构版本：新增表或字段时自增 */
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 /** v1：书架条目与章节索引 */
 const V1_STATEMENTS: string[] = [
@@ -138,6 +138,30 @@ const V12_STATEMENTS: string[] = [
     height INTEGER NOT NULL,
     sort_order INTEGER NOT NULL,
     enabled INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );`,
+];
+
+/**
+ * v13：AI 精校配置与模型列表
+ *
+ * - proofread_settings 为全局单行表：精校服务地址 + 客户端固定 clientId + 上次选中的模型。
+ * - proofread_models 为模型列表：可自由增删改，每项即一组「请求地址 / KEY / 模型名称」，
+ *   三项分别对应发起精校任务时的 X-AI-Base-URL / X-AI-Key / X-AI-Model 请求头。
+ * - selected_model_id 为 0 表示尚未选择模型；模型删除后由服务层把选中项归零。
+ */
+const V13_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS proofread_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    service_base_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:8999',
+    client_id TEXT NOT NULL DEFAULT '',
+    selected_model_id INTEGER NOT NULL DEFAULT 0
+  );`,
+  `CREATE TABLE IF NOT EXISTS proofread_models (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model_name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    api_key TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL
   );`,
 ];
@@ -282,6 +306,11 @@ export async function migrate(db: DB): Promise<void> {
   // v12：阅读背景壁纸列表
   if (version < 12) {
     await db.executeBatch(V12_STATEMENTS.map(sql => [sql]));
+  }
+
+  // v13：AI 精校配置（服务地址 / clientId / 选中模型）与模型列表
+  if (version < 13) {
+    await db.executeBatch(V13_STATEMENTS.map(sql => [sql]));
   }
 
   // PRAGMA 不支持参数占位符，此处拼接的是代码内的常量数字

@@ -46,10 +46,12 @@ export type ShelfBookRowProps = {
   onCancelPolish?: () => void;
 };
 
-/** 菜单属性：book 为 null 时不展示；onClose 关闭菜单；onDelete 交由书架页弹删除确认；onPolish 交由书架页执行精校 */
+/** 菜单属性：book 为 null 时不展示；onClose 关闭菜单；onDelete 交由书架页弹删除确认；onPolish 执行本机精校；onAiProofread 跳 AI 精校页 */
 export type BookMoreSheetProps = {
   book: ShelfBook | null;
   onClose: () => void;
   onDelete: (book: ShelfBook) => void;
   onPolish: (book: ShelfBook) => void;
+  /** AI精校：跳转 AI 精校页并预选该书 */
+  onAiProofread: (book: ShelfBook) => void;
 };

@@ -12,8 +12,6 @@ import { fs } from 'react-native-blob-util';
 
 import type { ShelfBook } from '../../types/book.types';
 import { getBookKey } from '../common/bookKey';
-import { detectEncoding } from '../common/parse/encodingDetector';
-import { decodeFile } from '../common/parse/textDecoder';
 import { ensureBooksDir, getTargetPath } from './booksDir';
 import { formatFileSize } from './formatFileSize';
 import { POLISH_SUFFIX } from './polish/polish.constants';
@@ -23,9 +21,7 @@ import type {
   PolishResult,
   PolishRunHooks,
 } from './polish/types/polish.types';
-
-/** 文件头采样大小：128KB，与解析链路的编码识别保持一致 */
-const SAMPLE_SIZE = 128 * 1024;
+import { readBookText } from './readBookText';
 
 /** 写入分块大小：256KB，减少原生调用次数，同时避免一次性写入超大字符串 */
 const WRITE_CHUNK_SIZE = 256 * 1024;
@@ -63,36 +59,6 @@ async function writeUtf8File(
   }
 }
 
-/** 读取并解码源书全文（编码识别与解码复用解析链路的同一套实现） */
-async function readSourceText(book: ShelfBook): Promise<string> {
-  let size: number;
-  try {
-    const stat = await fs.stat(book.id);
-    size = stat.size;
-  } catch {
-    throw new Error('读取文件失败，请稍后重试');
-  }
-
-  if (size <= 0) {
-    throw new Error('书籍内容为空，无法精校');
-  }
-
-  let raw: string;
-  try {
-    const head = await fs.read(book.id, {
-      position: 0,
-      length: Math.min(size, SAMPLE_SIZE),
-      encoding: 'bytes',
-    });
-    const encoding = detectEncoding(head);
-    raw = await decodeFile(book.id, size, encoding);
-  } catch {
-    throw new Error('读取文件失败，请稍后重试');
-  }
-
-  return raw;
-}
-
 /**
  * 对一本书执行本机精校并另存为新书。
  *
@@ -106,7 +72,8 @@ export async function polishBookCopy(
   const ctx = createRunContext(hooks);
 
   // 源文本只在精校阶段需要：用完立刻置空，避免与行数组 / 结果同时占用一份全文内存
-  let raw = await readSourceText(book);
+  // 解码由共用 readBookText 完成：与 AI 精校、解析链路同一套编码识别口径
+  let raw = await readBookText(book);
   const polished = await polishText(raw, book.name, {}, hooks);
   raw = '';
   const { text, stats } = polished;

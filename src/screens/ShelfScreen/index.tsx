@@ -57,6 +57,12 @@ function ShelfScreen() {
     polishBook(book);
   };
 
+  // 菜单里点"AI精校"：先关菜单，再跳 AI 精校页并预选当前书
+  const handlePressAiProofread = (book: ShelfBook) => {
+    setMoreBook(null);
+    navigation.navigate('AiProofread', { book });
+  };
+
   // 菜单里点"删除"：在菜单之上弹确认框，确认或取消后再关闭菜单
   const handleRequestDelete = (book: ShelfBook) => {
     Alert.alert(book.name, undefined, [
@@ -130,12 +136,13 @@ function ShelfScreen() {
         </Pressable>
       </View>
 
-      {/* 条目更多操作菜单：本机精校 / AI精校 / 删除；AI精校暂未实现，点击只关闭 */}
+      {/* 条目更多操作菜单：本机精校 / AI精校 / 删除 */}
       <BookMoreSheet
         book={moreBook}
         onClose={() => setMoreBook(null)}
         onDelete={handleRequestDelete}
         onPolish={handlePressPolish}
+        onAiProofread={handlePressAiProofread}
       />
     </View>
   );
