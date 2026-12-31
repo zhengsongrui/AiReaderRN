@@ -11,11 +11,13 @@ import type { BookmarkRecord } from '../../../../types/bookmark.types';
 import type { BookmarksTabProps } from '../../types/readerDrawer.types';
 import { styles } from './styles';
 
+/** 列表底部留白：手势条已由抽屉底部 tab 栏避让，这里只留内容间距 */
+const LIST_BOTTOM_PADDING = 24;
+
 /** 书签 tab：书签空态 / 书签列表 */
 function BookmarksTab({
   bookmarks,
   bookmarksReady,
-  bottomInset,
   onSelectBookmark,
   onRemoveBookmark,
 }: BookmarksTabProps) {
@@ -34,7 +36,7 @@ function BookmarksTab({
   return (
     <View style={styles.content}>
       {bookmarks.length === 0 ? (
-        <View style={[styles.empty, { paddingBottom: bottomInset }]}>
+        <View style={styles.empty}>
           <Text style={styles.emptyText}>
             {bookmarksReady ? '暂无书签' : '正在读取书签'}
           </Text>
@@ -69,7 +71,7 @@ function BookmarksTab({
               </Pressable>
             </View>
           )}
-          contentContainerStyle={{ paddingBottom: bottomInset + 24 }}
+          contentContainerStyle={{ paddingBottom: LIST_BOTTOM_PADDING }}
         />
       )}
     </View>

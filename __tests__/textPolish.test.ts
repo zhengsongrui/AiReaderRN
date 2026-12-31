@@ -1,5 +1,5 @@
 /**
- * 自动精校纯函数单元测试
+ * 本机精校纯函数与分片单元测试
  *
  * 覆盖：
  * 1. 基础清理（BOM / 换行 / 空白 / 空行）。
@@ -9,6 +9,7 @@
  * 5. 段落修复（超长行分句分段、对话独立成段、无标点硬切）。
  * 6. 无标题自动分章。
  * 7. 编排统计、章节口径一致与二次精校幂等。
+ * 8. 分片让出主线程、进度上报、取消与大文本线性耗时回归。
  */
 
 import { buildChapterIndex } from '../src/services/common/parse/chapterIndexBuilder';
@@ -19,6 +20,10 @@ import { normalizeWidth } from '../src/services/shelf/polish/normalizeWidth';
 import { polishText } from '../src/services/shelf/polish/polishText';
 import { repairHeadings } from '../src/services/shelf/polish/repairHeadings';
 import { repairParagraphs } from '../src/services/shelf/polish/repairParagraphs';
+import {
+  POLISH_SLICE_LINES,
+  PolishCancelledError,
+} from '../src/services/shelf/polish/sliceRunner';
 
 describe('normalizeText', () => {
   test('清理 BOM、零宽字符、CRLF、制表符、全角空格与多余空行', () => {
@@ -260,9 +265,9 @@ describe('generateChapters', () => {
 });
 
 describe('polishText', () => {
-  test('格式端正的书不做结构改动', () => {
+  test('格式端正的书不做结构改动', async () => {
     const raw = '第一章 开始\n他走了。\n第二章 继续\n她来了。';
-    const result = polishText(raw, '测试书');
+    const result = await polishText(raw, '测试书');
 
     expect(result.text).toBe(raw);
     expect(result.stats.chapterCount).toBe(2);
@@ -274,11 +279,11 @@ describe('polishText', () => {
     expect(result.stats.totalChars).toBe(raw.replace(/\n/g, '').length);
   });
 
-  test('无标题无分段文本：清理、分段并自动分章', () => {
+  test('无标题无分段文本：清理、分段并自动分章', async () => {
     // 9 字 × 400 段 = 3600 字，超过 3000 字自动分章阈值
     const raw = `\uFEFF${'他走了,然后回头!'.repeat(400)}`;
 
-    const result = polishText(raw, '测试书');
+    const result = await polishText(raw, '测试书');
     expect(result.stats.insertedChapters).toBeGreaterThan(0);
     expect(result.text.startsWith('第1章\n')).toBe(true);
     // 每条输出行都不超过单段上限
@@ -294,7 +299,7 @@ describe('polishText', () => {
     expect(result.text).not.toContain('!');
   });
 
-  test('二次精校幂等：文本不变且不再产生结构修复', () => {
+  test('二次精校幂等：文本不变且不再产生结构修复', async () => {
     const raw =
       '\uFEFF第一章 开始\r\n' +
       '他走了。'.repeat(50) +
@@ -302,8 +307,8 @@ describe('polishText', () => {
       '第二章 继续\r\n' +
       '这是正文。'.repeat(50);
 
-    const first = polishText(raw, '测试书');
-    const second = polishText(first.text, '测试书');
+    const first = await polishText(raw, '测试书');
+    const second = await polishText(first.text, '测试书');
 
     expect(second.text).toBe(first.text);
     expect(second.stats.insertedChapters).toBe(0);
@@ -313,38 +318,94 @@ describe('polishText', () => {
     expect(second.stats.chapterCount).toBe(first.stats.chapterCount);
   });
 
-  test('句中换行在精校中被合并并计入统计，二次精校幂等', () => {
+  test('句中换行在精校中被合并并计入统计，二次精校幂等', async () => {
     const raw = '第一章 开始\n他轻轻\n的拿开被子。';
-    const first = polishText(raw, '测试书');
+    const first = await polishText(raw, '测试书');
 
     expect(first.text).toBe('第一章 开始\n他轻轻的拿开被子。');
     expect(first.stats.joinedLines).toBe(1);
 
-    const second = polishText(first.text, '测试书');
+    const second = await polishText(first.text, '测试书');
     expect(second.text).toBe(first.text);
     expect(second.stats.joinedLines).toBe(0);
   });
 
-  test('可选项关闭时不合并句中换行', () => {
+  test('可选项关闭时不合并句中换行', async () => {
     const raw = '第一章 开始\n他轻轻\n的拿开被子。';
-    const result = polishText(raw, '测试书', { mergeSentenceLines: false });
+    const result = await polishText(raw, '测试书', {
+      mergeSentenceLines: false,
+    });
 
     expect(result.text).toBe(raw);
     expect(result.stats.joinedLines).toBe(0);
   });
 
-  test('自动分章结果二次精校仍幂等', () => {
+  test('自动分章结果二次精校仍幂等', async () => {
     // 14 字 × 5 × 50 段 = 3500 字，超过自动分章阈值
     const paragraph = '这是一段用于测试幂等的正文。'.repeat(5);
     const raw = Array(50)
       .fill(paragraph)
       .join('\n');
 
-    const first = polishText(raw, '测试书');
-    const second = polishText(first.text, '测试书');
+    const first = await polishText(raw, '测试书');
+    const second = await polishText(first.text, '测试书');
 
     expect(first.stats.insertedChapters).toBeGreaterThan(0);
     expect(second.text).toBe(first.text);
     expect(second.stats.insertedChapters).toBe(0);
   });
+
+  test('分片执行：超过一个分片时会让出主线程并上报进度', async () => {
+    // 行数超过两倍分片阈值，确保分片让出确实发生
+    const raw = Array(POLISH_SLICE_LINES * 2 + 10)
+      .fill('他走了。')
+      .join('\n');
+
+    let yields = 0;
+    const progresses: number[] = [];
+
+    await polishText(raw, '测试书', undefined, {
+      yieldToUI: async () => {
+        yields += 1;
+      },
+      onProgress: value => progresses.push(value),
+    });
+
+    expect(yields).toBeGreaterThan(0);
+    // 进度单调不减，且最终停在 1
+    for (let index = 1; index < progresses.length; index += 1) {
+      expect(progresses[index]).toBeGreaterThanOrEqual(progresses[index - 1]);
+    }
+    expect(progresses[progresses.length - 1]).toBe(1);
+  });
+
+  test('取消：分片边界抛出 PolishCancelledError', async () => {
+    const raw = '第一章 开始\n他走了。';
+
+    await expect(
+      polishText(raw, '测试书', undefined, {
+        isCancelled: () => true,
+        yieldToUI: async () => {},
+      }),
+    ).rejects.toBeInstanceOf(PolishCancelledError);
+  });
+
+  test(
+    '大文本线性耗时：2 万行在超时内完成，不因队列搬移退化',
+    async () => {
+      // 2 万行 × 22 字 ≈ 44 万字：线性实现只需几百毫秒，
+      // 若标题修复的队列或句中合并的字符串拼接退化成 O(n²)，这里会明显超时
+      const raw = Array(20000)
+        .fill('他沿着长街慢慢走着，心里想着白天发生的事情。')
+        .join('\n');
+
+      const result = await polishText(raw, '测试书', undefined, {
+        yieldToUI: async () => {},
+      });
+
+      expect(result.stats.totalChars).toBeGreaterThan(400000);
+      expect(result.stats.chapterCount).toBeGreaterThan(0);
+    },
+    10000,
+  );
 });

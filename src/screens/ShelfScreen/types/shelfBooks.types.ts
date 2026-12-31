@@ -17,25 +17,33 @@ export type ShelfBooksResult = {
   importBook: () => Promise<void>;
   /** 删除指定书籍并刷新列表 */
   removeBook: (book: ShelfBook) => Promise<void>;
-  /** 重新扫描目录刷新列表：供自动精校生成新书后调用 */
+  /** 重新扫描目录刷新列表：供本机精校生成新书后调用 */
   refreshBooks: () => Promise<void>;
 };
 
-/** 自动精校 Hook 的返回值 */
+/** 本机精校 Hook 的返回值 */
 export type ShelfPolishState = {
   /** 正在精校的书 id；null 表示当前没有精校任务 */
   polishingId: string | null;
-  /** 对指定书籍执行自动精校并另存新书 */
+  /** 精校进度 0-1：用于行内百分比与进度条，无任务时为 0 */
+  polishProgress: number;
+  /** 对指定书籍执行本机精校并另存新书 */
   polishBook: (book: ShelfBook) => Promise<void>;
+  /** 取消正在进行的精校；没有任务时调用无副作用 */
+  cancelPolish: () => void;
 };
 
-/** 卡片行属性：book 为条目数据，onPress 为整行点击，onPressMore 为"···"点击，polishing 为精校中提示 */
+/** 卡片行属性：book 为条目数据，onPress 为整行点击，onPressMore 为"···"点击 */
 export type ShelfBookRowProps = {
   book: ShelfBook;
   onPress: (book: ShelfBook) => void;
   onPressMore: (book: ShelfBook) => void;
-  /** 这本书是否正在自动精校：可选，默认 false，不影响其它行 */
+  /** 这本书是否正在本机精校：可选，默认 false，不影响其它行 */
   polishing?: boolean;
+  /** 精校进度 0-1：polishing 为 true 时用于行内百分比与进度条 */
+  polishProgress?: number;
+  /** 取消本机精校：可选，polishing 为 true 时行内展示取消入口 */
+  onCancelPolish?: () => void;
 };
 
 /** 菜单属性：book 为 null 时不展示；onClose 关闭菜单；onDelete 交由书架页弹删除确认；onPolish 交由书架页执行精校 */

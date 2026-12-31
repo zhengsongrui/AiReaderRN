@@ -51,6 +51,18 @@ export const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8A9099',
   },
+  // 精校中一行：左侧百分比、右侧"取消"，两端对齐
+  polishRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  // 行内"取消"：比辅助信息更深一点，点击热区由 hitSlop 撑开
+  cancelText: {
+    marginTop: 4,
+    fontSize: 12,
+    color: '#5A6068',
+  },
   // 解析进度轨道：2px 细条，避免进度出现时行高大幅变化
   progressTrack: {
     height: 2,

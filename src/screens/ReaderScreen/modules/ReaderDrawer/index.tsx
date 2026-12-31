@@ -3,7 +3,8 @@
  *
  * - 载体：RN 内置 Modal 并关闭内置动画，遮罩点击、Android 返回键都能关闭，无需引入额外依赖。
  * - 显隐：面板从左侧滑入 / 向左滑出，遮罩同步淡入淡出；滑出结束才卸载列表。
- * - 结构：左侧面板 + 顶部两个 tab；具体列表分别由 CatalogTab / BookmarksTab 两个子组件承载。
+ * - 结构：左侧面板由上到下为「列表内容 + 底部两个 tab」；具体列表分别由 CatalogTab / BookmarksTab 承载。
+ * - 关闭：仅靠遮罩点击与 Android 返回键（面板内不含关闭按钮）。
  * - 职责：只负责抽屉骨架、tab 切换与动画，不读进度、不判断恢复语义。
  */
 
@@ -59,7 +60,7 @@ function ReaderDrawer({
   onSelectBookmark,
   onRemoveBookmark,
 }: ReaderDrawerProps) {
-  // 顶部/底部安全区：面板自身贴边，内容按安全区内缩
+  // 顶部/底部安全区：顶部由面板内边距避让状态栏，底部由 tab 栏避让手势条
   const insets = useSafeAreaInsets();
   // 屏幕宽度：用于按面板实际宽度计算左滑出距离
   const { width: windowWidth } = useWindowDimensions();
@@ -131,7 +132,26 @@ function ReaderDrawer({
             },
           ]}
         >
-          <View style={styles.tabs}>
+          {/* 内容区：占据 tab 栏以外的全部高度 */}
+          {tab === 'catalog' ? (
+            <CatalogTab
+              chapters={chapters}
+              currentIndex={currentIndex}
+              building={building}
+              percent={percent}
+              onSelectChapter={onSelectChapter}
+            />
+          ) : (
+            <BookmarksTab
+              bookmarks={bookmarks}
+              bookmarksReady={bookmarksReady}
+              onSelectBookmark={onSelectBookmark}
+              onRemoveBookmark={onRemoveBookmark}
+            />
+          )}
+
+          {/* 底部 tab 栏：底部内边距避让手势条，tab 按钮自身保持 48 高 */}
+          <View style={[styles.tabs, { paddingBottom: insets.bottom }]}>
             <TabButton
               label="目录"
               active={tab === 'catalog'}
@@ -142,35 +162,7 @@ function ReaderDrawer({
               active={tab === 'bookmarks'}
               onPress={() => setTab('bookmarks')}
             />
-            {/* 显式关闭入口：遮罩与返回键之外的补充 */}
-            <Pressable
-              style={styles.close}
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="关闭"
-            >
-              <Text style={styles.closeText}>×</Text>
-            </Pressable>
           </View>
-
-          {tab === 'catalog' ? (
-            <CatalogTab
-              chapters={chapters}
-              currentIndex={currentIndex}
-              building={building}
-              percent={percent}
-              bottomInset={insets.bottom}
-              onSelectChapter={onSelectChapter}
-            />
-          ) : (
-            <BookmarksTab
-              bookmarks={bookmarks}
-              bookmarksReady={bookmarksReady}
-              bottomInset={insets.bottom}
-              onSelectBookmark={onSelectBookmark}
-              onRemoveBookmark={onRemoveBookmark}
-            />
-          )}
         </Animated.View>
       </View>
     </Modal>

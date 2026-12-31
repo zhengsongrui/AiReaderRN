@@ -33,8 +33,9 @@ function ShelfScreen() {
   // 书架数据与导入 / 删除操作
   const { books, importing, importBook, removeBook, refreshBooks } =
     useShelfBooks();
-  // 自动精校：独立 Hook 编排，生成新书后自动刷新书架
-  const { polishingId, polishBook } = useBookPolish(refreshBooks);
+  // 本机精校：独立 Hook 编排，分片执行并回传进度，生成新书后自动刷新书架
+  const { polishingId, polishProgress, polishBook, cancelPolish } =
+    useBookPolish(refreshBooks);
 
   // 当前打开更多操作菜单的书；null 表示菜单关闭
   const [moreBook, setMoreBook] = useState<ShelfBook | null>(null);
@@ -50,7 +51,7 @@ function ShelfScreen() {
     setMoreBook(book);
   };
 
-  // 菜单里点"自动精校"：先关菜单，再交给精校 Hook 后台执行并另存新书
+  // 菜单里点"本机精校"：先关菜单，再交给精校 Hook 后台分片执行并另存新书
   const handlePressPolish = (book: ShelfBook) => {
     setMoreBook(null);
     polishBook(book);
@@ -97,8 +98,10 @@ function ShelfScreen() {
           <ShelfBookRow
             book={item}
             polishing={polishingId === item.id}
+            polishProgress={polishProgress}
             onPress={handleOpen}
             onPressMore={handlePressMore}
+            onCancelPolish={cancelPolish}
           />
         )}
         // 分隔线组件以模块级稳定引用传入，避免每次渲染重建组件类型
@@ -127,7 +130,7 @@ function ShelfScreen() {
         </Pressable>
       </View>
 
-      {/* 条目更多操作菜单：自动精校 / AI精校 / 删除；AI精校暂未实现，点击只关闭 */}
+      {/* 条目更多操作菜单：本机精校 / AI精校 / 删除；AI精校暂未实现，点击只关闭 */}
       <BookMoreSheet
         book={moreBook}
         onClose={() => setMoreBook(null)}

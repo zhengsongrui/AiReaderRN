@@ -1,10 +1,13 @@
 /**
- * 精校 · 章节标题修复
+ * 本机精校 · 章节标题修复
  *
  * 只调整换行，不改写标题文字：
  * - 标题行超过 40 字（解析器会忽略）时，把标题前缀拆为独立标题行，其余作为正文段；
  * - 标题粘连在前文之后（行内标题）时，在其前插入换行并让标题独立成行；
  * - 已有合规标题行保持原样，保证幂等。
+ *
+ * 实现为「行处理器」：拆出的正文压回栈顶继续处理，与原实现「插回队首」顺序等价，
+ * 但不再使用 shift / unshift（那会在几十万行时退化成 O(n²) 搬移，直接把页面卡死）。
  */
 
 import { isHeadingLine } from './headingRules';
@@ -13,7 +16,11 @@ import {
   HEADING_PREFIX,
   MAX_HEADING_LENGTH,
 } from './polish.constants';
-import type { HeadingRepairResult } from './types/polish.types';
+import type {
+  HeadingRepairLinesResult,
+  HeadingRepairResult,
+  LineProcessor,
+} from './types/polish.types';
 
 /**
  * 行内标题前面允许出现的字符：只有完整句子结束后才可能是标题起点，
@@ -34,6 +41,12 @@ const BEFORE_INLINE = new Set([
   '）',
   '】',
 ]);
+
+/**
+ * 行内标题搜索用的全局正则：模块级复用，入口处重置 lastIndex。
+ * 原来每行都 new RegExp，几十万行就是几十万次正则编译。
+ */
+const INLINE_HEADING_PATTERN = new RegExp(HEADING_PATTERN_SOURCE, 'gi');
 
 /** 标题与正文拆出的两部分；hasTitle 表示前缀后确实带上了独立标题词 */
 type HeadingSplit = {
@@ -87,11 +100,11 @@ type InlineHeading = {
 
 /** 在行内查找可拆分的标题；找不到返回 null */
 function findInlineHeading(line: string): InlineHeading | null {
-  // 每次新建带全局标志的正则，避免 lastIndex 状态串扰
-  const pattern = new RegExp(HEADING_PATTERN_SOURCE, 'gi');
+  // 复用模块级全局正则，先重置游标，避免上一行的匹配位置串扰
+  INLINE_HEADING_PATTERN.lastIndex = 0;
 
   for (;;) {
-    const match = pattern.exec(line);
+    const match = INLINE_HEADING_PATTERN.exec(line);
     if (!match) {
       return null;
     }
@@ -131,38 +144,32 @@ function findInlineHeading(line: string): InlineHeading | null {
   }
 }
 
-/** 修复标题换行：返回新文本与修复数量 */
-export function repairHeadings(input: string): HeadingRepairResult {
-  if (input.length === 0) {
-    return { text: '', repairedHeadings: 0 };
-  }
-
-  let repairedHeadings = 0;
+/** 标题修复处理器：逐行喂入，finish 返回行数组与修复数量 */
+export function createRepairHeadingsProcessor(): LineProcessor<HeadingRepairLinesResult> {
+  /** 已定稿的输出行 */
   const output: string[] = [];
-  // 待处理行队列：拆分出的正文可能还粘连下一个标题，需要继续处理
-  const queue = input.split('\n');
-  // 防御异常输入导致的死循环：每一步最多消费一个字符规模，留足余量
-  let guard = input.length * 3 + 100;
+  /**
+   * 待处理行的栈：拆出的正文压回栈顶，下一轮立刻取出处理，
+   * 与原实现「插回队首」的处理顺序完全一致，且都是 O(1)。
+   */
+  const stack: string[] = [];
+  let repairedHeadings = 0;
+  // 防御异常输入导致的死循环：每一步最多消费一个字符规模，按输入字符量给足步数预算
+  let guard = 0;
 
-  while (queue.length > 0) {
-    if (guard <= 0) {
-      output.push(...queue);
-      break;
-    }
-    guard -= 1;
-
-    const rawLine = queue.shift() as string;
+  /** 处理一行（trim 后）：拆出的正文压回栈顶，由外层循环继续消费 */
+  const processLine = (rawLine: string): void => {
     const line = rawLine.trim();
 
     if (line.length === 0) {
       output.push('');
-      continue;
+      return;
     }
 
     // 1. 合规标题行：长度与规则都满足解析器要求，原样保留
     if (isHeadingLine(line)) {
       output.push(line);
-      continue;
+      return;
     }
 
     // 2. 行首标题但整行过长（标题与正文粘连）：拆成标题行 + 正文
@@ -172,9 +179,9 @@ export function repairHeadings(input: string): HeadingRepairResult {
       repairedHeadings += 1;
       output.push(split.heading);
       if (split.body.length > 0) {
-        queue.unshift(split.body);
+        stack.push(split.body);
       }
-      continue;
+      return;
     }
 
     // 3. 行内标题：在完整句末之后出现、且标题后有空白分隔时拆分
@@ -186,15 +193,52 @@ export function repairHeadings(input: string): HeadingRepairResult {
       }
       output.push(inline.heading);
       if (inline.body.length > 0) {
-        queue.unshift(inline.body);
+        stack.push(inline.body);
       }
       repairedHeadings += 1;
-      continue;
+      return;
     }
 
     // 4. 普通正文行：原样保留
     output.push(line);
+  };
+
+  return {
+    push(rawLine: string): void {
+      // 按输入字符量补充步数预算，与整篇处理的预算口径保持一致
+      guard += rawLine.length * 3 + 100;
+      stack.push(rawLine);
+
+      while (stack.length > 0) {
+        if (guard <= 0) {
+          // 预算耗尽：剩余待处理行按原顺序原样输出（栈是后进先出，需反向），避免死循环
+          for (let index = stack.length - 1; index >= 0; index -= 1) {
+            output.push(stack[index]);
+          }
+          stack.length = 0;
+          break;
+        }
+        guard -= 1;
+        processLine(stack.pop() as string);
+      }
+    },
+    finish(): HeadingRepairLinesResult {
+      return { lines: output, repairedHeadings };
+    },
+  };
+}
+
+/** 修复标题换行：返回新文本与修复数量 */
+export function repairHeadings(input: string): HeadingRepairResult {
+  if (input.length === 0) {
+    return { text: '', repairedHeadings: 0 };
   }
 
-  return { text: output.join('\n'), repairedHeadings };
+  const processor = createRepairHeadingsProcessor();
+  for (const line of input.split('\n')) {
+    processor.push(line);
+  }
+  const { lines, repairedHeadings } = processor.finish();
+
+  return { text: lines.join('\n'), repairedHeadings };
 }

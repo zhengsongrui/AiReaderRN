@@ -2,7 +2,7 @@
  * 书架条目 · 更多操作菜单
  *
  * - 载体：RN 内置 Modal，跨平台表现一致；原生 Alert 在 Android 最多只有 3 个按钮，
- *   无法容纳"自动精校 / AI精校 / 删除 / 取消"四项。
+ *   无法容纳"本机精校 / AI精校 / 删除 / 取消"四项。
  * - 形态：底部弹出白色卡片，上部为三项操作，下部为独立分隔的"取消"，点击遮罩同样关闭。
  * - 职责：只做展示与向上抛事件；删除确认与文件删除等业务仍由书架页负责。
  */
@@ -47,14 +47,14 @@ function BookMoreSheet({
             {book?.name ?? ''}
           </Text>
 
-          {/* 自动精校：纯代码精校并另存新书，执行与结果提示由书架页负责 */}
+          {/* 本机精校：本机纯代码精校并另存新书，执行与结果提示由书架页负责 */}
           <Pressable
             style={styles.item}
             onPress={() => book && onPolish(book)}
             accessibilityRole="button"
-            accessibilityLabel="自动精校"
+            accessibilityLabel="本机精校"
           >
-            <Text style={styles.itemText}>自动精校</Text>
+            <Text style={styles.itemText}>本机精校</Text>
           </Pressable>
 
           {/* AI精校：暂未实现，点击给出明确提示 */}

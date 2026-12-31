@@ -43,8 +43,6 @@ export type CatalogTabProps = {
   building: boolean;
   /** 建立进度（0-100），仅 building 时有意义 */
   percent: number;
-  /** 底部安全区高度：列表底部留白避让手势条 */
-  bottomInset: number;
   /** 点击某一章：只抛下标，由阅读页统一跳章 */
   onSelectChapter: (index: number) => void;
 };
@@ -55,8 +53,6 @@ export type BookmarksTabProps = {
   bookmarks: BookmarkRecord[];
   /** 书签是否已完成首次读取 */
   bookmarksReady: boolean;
-  /** 底部安全区高度：列表底部留白避让手势条 */
-  bottomInset: number;
   /** 点击书签：由阅读页统一跳转到目标句 */
   onSelectBookmark: (bookmark: BookmarkRecord) => void;
   /** 删除书签 */

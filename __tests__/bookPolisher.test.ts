@@ -1,18 +1,19 @@
 /**
- * 自动精校 IO 编排单元测试
+ * 本机精校 IO 编排单元测试
  *
  * 覆盖：
- * 1. 另存新书：命名 {原名}_精校版.txt、内容为精校后的 UTF-8。
+ * 1. 另存新书：命名 {原名}_本机精校版.txt、内容为精校后的 UTF-8。
  * 2. 源书只读：只对源路径 stat / read，不写入、不删除。
  * 3. 重名避让：目标已存在时追加序号，不覆盖已有文件。
  * 4. 失败清理：写入失败删除半成品并抛出统一文案。
  * 5. 空内容源书被拒绝。
+ * 6. 取消：抛出取消错误且不写任何文件。
  */
 
 import { TextEncoder } from 'text-encoding';
 import { fs } from 'react-native-blob-util';
 
-import { polishBookCopy } from '../src/services/shelf';
+import { PolishCancelledError, polishBookCopy } from '../src/services/shelf';
 
 /** 把 mock 后的 fs 收窄成测试需要的写方法集合 */
 const mockedFs = fs as unknown as {
@@ -27,7 +28,7 @@ const mockedFs = fs as unknown as {
 
 const BOOKS_DIR = '/mock/documents/books';
 const SOURCE_PATH = `${BOOKS_DIR}/源书.txt`;
-const TARGET_PATH = `${BOOKS_DIR}/源书_精校版.txt`;
+const TARGET_PATH = `${BOOKS_DIR}/源书_本机精校版.txt`;
 
 const encoder = new TextEncoder();
 
@@ -89,7 +90,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('精校另存为 原名_精校版.txt，源书只读', async () => {
+test('精校另存为 原名_本机精校版.txt，源书只读', async () => {
   const raw =
     '\uFEFF第一章 开始\r\n\r\n\r\n\u3000\u3000他走了,然后回头!\r\n';
   const { writes } = mockSource(raw);
@@ -98,7 +99,7 @@ test('精校另存为 原名_精校版.txt，源书只读', async () => {
 
   // 返回的新书条目指向新文件
   expect(result.book.id).toBe(TARGET_PATH);
-  expect(result.book.name).toBe('源书_精校版');
+  expect(result.book.name).toBe('源书_本机精校版');
   expect(result.book.sizeText).toMatch(/\d+(\.\d+)? (KB|MB)/);
   expect(result.stats.chapterCount).toBe(1);
 
@@ -126,10 +127,10 @@ test('目标重名时追加序号，不覆盖已有精校版', async () => {
   const { writes } = mockSource('第一章 开始\n正文', [TARGET_PATH]);
 
   const result = await polishBookCopy(SOURCE_BOOK);
-  const conflictTarget = `${BOOKS_DIR}/源书_精校版 (1).txt`;
+  const conflictTarget = `${BOOKS_DIR}/源书_本机精校版 (1).txt`;
 
   expect(result.book.id).toBe(conflictTarget);
-  expect(result.book.name).toBe('源书_精校版 (1)');
+  expect(result.book.name).toBe('源书_本机精校版 (1)');
   expect(writes[conflictTarget]).toBe('第一章 开始\n正文');
   expect(writes[TARGET_PATH]).toBeUndefined();
 });
@@ -165,4 +166,16 @@ test('只有空白字符的源书被拒绝且不写任何文件', async () => {
   );
 
   expect(mockedFs.writeFile).not.toHaveBeenCalled();
+});
+
+test('用户取消时抛出取消错误且不写任何文件', async () => {
+  mockSource('第一章 开始\n正文');
+
+  await expect(
+    polishBookCopy(SOURCE_BOOK, { isCancelled: () => true }),
+  ).rejects.toBeInstanceOf(PolishCancelledError);
+
+  // 取消发生在写入前：既没有建新文件，也没有删源书
+  expect(mockedFs.writeFile).not.toHaveBeenCalled();
+  expect(mockedFs.unlink).not.toHaveBeenCalled();
 });

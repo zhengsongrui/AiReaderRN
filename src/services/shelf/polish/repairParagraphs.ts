@@ -1,10 +1,12 @@
 /**
- * 精校 · 段落修复
+ * 本机精校 · 段落修复
  *
  * - 只处理缺少换行的超长行（超过 MAX_PARAGRAPH_LENGTH），正常短段保持原样；
  * - 超长行复用阅读侧同一套分句规则 splitSentences，保证阅读排版口径一致；
  * - 对话句（开引号开头）单独成段；旁白句按 PARAGRAPH_TARGET_LENGTH 归并成段；
  * - 所有输出段落都不超过 MAX_PARAGRAPH_LENGTH，保证二次精校幂等。
+ *
+ * 实现为「行处理器」：每行独立处理，便于大文件按行分片调度。
  */
 
 import { splitSentences } from '../../reader/chapterLayout';
@@ -13,7 +15,11 @@ import {
   MAX_PARAGRAPH_LENGTH,
   PARAGRAPH_TARGET_LENGTH,
 } from './polish.constants';
-import type { ParagraphRepairResult } from './types/polish.types';
+import type {
+  LineProcessor,
+  ParagraphRepairLinesResult,
+  ParagraphRepairResult,
+} from './types/polish.types';
 
 /** 对话句开引号：与 splitSentences 支持的引号类型一致 */
 const DIALOGUE_OPENERS = new Set(['“', '‘', '「', '『']);
@@ -68,78 +74,98 @@ function hardWrap(line: string): string[] {
   return chunks;
 }
 
+/** 段落修复处理器：逐行喂入，finish 返回行数组与拆分出的额外段落数量 */
+export function createRepairParagraphsProcessor(): LineProcessor<ParagraphRepairLinesResult> {
+  const output: string[] = [];
+  let splitParagraphs = 0;
+
+  return {
+    push(rawLine: string): void {
+      const line = rawLine.trim();
+
+      if (line.length === 0) {
+        output.push('');
+        return;
+      }
+
+      // 标题行与正常短段保持原样
+      if (isHeadingLine(line) || line.length <= MAX_PARAGRAPH_LENGTH) {
+        output.push(line);
+        return;
+      }
+
+      const sentences = splitSentences(line);
+
+      if (sentences.length <= 1) {
+        // 整行只有一句或没有可用标点：硬切兜底，保证每段不超过上限
+        const chunks = hardWrap(line);
+        for (const chunk of chunks) {
+          output.push(chunk);
+        }
+        splitParagraphs += chunks.length - 1;
+        return;
+      }
+
+      const repaired: string[] = [];
+      let current = '';
+
+      // 单段超过上限时继续硬切，保证输出行长度稳定、二次精校不再变化
+      const pushParagraph = (paragraph: string): void => {
+        if (paragraph.length <= MAX_PARAGRAPH_LENGTH) {
+          repaired.push(paragraph);
+          return;
+        }
+        for (const chunk of hardWrap(paragraph)) {
+          repaired.push(chunk);
+        }
+      };
+
+      for (const sentence of sentences) {
+        if (isDialogueSentence(sentence)) {
+          if (current.length > 0) {
+            pushParagraph(current);
+            current = '';
+          }
+          pushParagraph(sentence);
+          continue;
+        }
+
+        if (
+          current.length > 0 &&
+          current.length + sentence.length > PARAGRAPH_TARGET_LENGTH
+        ) {
+          pushParagraph(current);
+          current = '';
+        }
+        current += sentence;
+      }
+
+      if (current.length > 0) {
+        pushParagraph(current);
+      }
+
+      for (const paragraph of repaired) {
+        output.push(paragraph);
+      }
+      splitParagraphs += Math.max(0, repaired.length - 1);
+    },
+    finish(): ParagraphRepairLinesResult {
+      return { lines: output, splitParagraphs };
+    },
+  };
+}
+
 /** 修复超长行分段：返回新文本与拆分出的额外段落数量 */
 export function repairParagraphs(input: string): ParagraphRepairResult {
   if (input.length === 0) {
     return { text: '', splitParagraphs: 0 };
   }
 
-  const output: string[] = [];
-  let splitParagraphs = 0;
-
-  for (const rawLine of input.split('\n')) {
-    const line = rawLine.trim();
-
-    if (line.length === 0) {
-      output.push('');
-      continue;
-    }
-
-    // 标题行与正常短段保持原样
-    if (isHeadingLine(line) || line.length <= MAX_PARAGRAPH_LENGTH) {
-      output.push(line);
-      continue;
-    }
-
-    const sentences = splitSentences(line);
-
-    if (sentences.length <= 1) {
-      // 整行只有一句或没有可用标点：硬切兜底，保证每段不超过上限
-      const chunks = hardWrap(line);
-      output.push(...chunks);
-      splitParagraphs += chunks.length - 1;
-      continue;
-    }
-
-    const repaired: string[] = [];
-    let current = '';
-
-    // 单段超过上限时继续硬切，保证输出行长度稳定、二次精校不再变化
-    const pushParagraph = (paragraph: string): void => {
-      if (paragraph.length <= MAX_PARAGRAPH_LENGTH) {
-        repaired.push(paragraph);
-        return;
-      }
-      repaired.push(...hardWrap(paragraph));
-    };
-
-    for (const sentence of sentences) {
-      if (isDialogueSentence(sentence)) {
-        if (current.length > 0) {
-          pushParagraph(current);
-          current = '';
-        }
-        pushParagraph(sentence);
-        continue;
-      }
-
-      if (
-        current.length > 0 &&
-        current.length + sentence.length > PARAGRAPH_TARGET_LENGTH
-      ) {
-        pushParagraph(current);
-        current = '';
-      }
-      current += sentence;
-    }
-
-    if (current.length > 0) {
-      pushParagraph(current);
-    }
-
-    output.push(...repaired);
-    splitParagraphs += Math.max(0, repaired.length - 1);
+  const processor = createRepairParagraphsProcessor();
+  for (const line of input.split('\n')) {
+    processor.push(line);
   }
+  const { lines, splitParagraphs } = processor.finish();
 
-  return { text: output.join('\n'), splitParagraphs };
+  return { text: lines.join('\n'), splitParagraphs };
 }

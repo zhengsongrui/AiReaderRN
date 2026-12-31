@@ -23,6 +23,8 @@ import { styles } from './styles';
 
 /** 章节行固定高度：与 styles.row 的 height 保持一致，供 getItemLayout 使用 */
 const CHAPTER_ROW_HEIGHT = 44;
+/** 列表底部留白：手势条已由抽屉底部 tab 栏避让，这里只留内容间距 */
+const LIST_BOTTOM_PADDING = 24;
 
 /** 目录 tab：目录空态 / 章节列表 / 常显滚动条 */
 function CatalogTab({
@@ -30,7 +32,6 @@ function CatalogTab({
   currentIndex,
   building,
   percent,
-  bottomInset,
   onSelectChapter,
 }: CatalogTabProps) {
   // 目录列表引用：initialScrollIndex 失败时用于兜底滚动
@@ -101,7 +102,7 @@ function CatalogTab({
               animated: false,
             });
           }}
-          contentContainerStyle={{ paddingBottom: bottomInset + 24 }}
+          contentContainerStyle={{ paddingBottom: LIST_BOTTOM_PADDING }}
           ListFooterComponent={
             building ? (
               <Text style={styles.footerHint}>目录建立中 {percent}%…</Text>

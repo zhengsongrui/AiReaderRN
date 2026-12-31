@@ -60,7 +60,7 @@ AiReaderRN/
     │   ├── common/                 # 多场景共用：书键、解析状态、设置、流式解析
     │   ├── reader/                 # 阅读页：排版、锚点、书签、外观与壁纸、听书与 TTS
     │   ├── settings/               # 设置页：音色缓存与音色响应解析
-    │   └── shelf/                  # 书架：扫描、导入、删除、自动精校（polish/）、文件工具
+    │   └── shelf/                  # 书架：扫描、导入、删除、本机精校（polish/：规则 + 分片调度）、文件工具
     └── types/                      # 跨业务公共类型（.types.ts）
 ```
 
@@ -83,11 +83,12 @@ AiReaderRN/
 - 导入：[`importBookFromPicker()`](../src/services/shelf/bookImporter.ts:16) → [`pickTxtFile()`](../src/services/shelf/txtPicker.ts:16) 选择 TXT → 校验扩展名 → [`getTargetPath()`](../src/services/shelf/booksDir.ts:21) 生成不冲突文件名 → 复制到 `books/` → 启动解析并重新扫描。用户取消返回 `null`。
 - 删除：[`deleteBook()`](../src/services/shelf/bookRemover.ts:15) 删除原书、派生正文、解析记录与已下载音频（[`deleteBookAudio()`](../src/services/audio/audioLibrary.ts)）；页面再调用 [`clearBookParse()`](../src/services/common/bookParseStore.ts:158) 清理内存状态并重新扫描。
 - 打开阅读：[`ShelfScreen.handleOpen`](../src/screens/ShelfScreen/index.tsx:39) 先 [`startBookParse()`](../src/services/common/bookParseStore.ts:176)，再跳转 `Reader`。
-- 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:22)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中「自动精校」已实现（另存新书），「AI精校」仍只关闭菜单。
-- 自动精校（纯代码，独立分支模块）：入口 [`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16) → 页面 Hook [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:18) → 服务 [`polishBookCopy`](../src/services/shelf/bookPolisher.ts:89)。源书只读，输出 `books/{原名}_精校版.txt`，重名经 [`getTargetPath`](../src/services/shelf/booksDir.ts:21) 追加序号；成功后启动新书解析并刷新书架。
-  - 规则流水线 [`polishText`](../src/services/shelf/polish/polishText.ts:22)：[`normalizeText`](../src/services/shelf/polish/normalizeText.ts:19)（BOM / 零宽 / 控制字符 / CRLF / 空白 / 空行）→ [`normalizeWidth`](../src/services/shelf/polish/normalizeWidth.ts:71)（全角字母数字转半角、中文语境半角标点转全角、省略号统一）→ [`repairHeadings`](../src/services/shelf/polish/repairHeadings.ts:135)（行内标题与粘连标题拆成独立行）→ [`joinSentenceLines`](../src/services/shelf/polish/joinSentenceLines.ts:19)（一句话内汉字之间的换行符去掉；两侧任一是空行或标题行则跳过；可用 `options.mergeSentenceLines=false` 关闭）→ [`repairParagraphs`](../src/services/shelf/polish/repairParagraphs.ts:72)（超长行复用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句，对话独立成段，无标点硬切）→ [`generateChapters`](../src/services/shelf/polish/generateChapters.ts:15)（无标题且超过 3000 字按段落切章插入 `第N章`）。顺序约束：`joinSentenceLines` 必须在 `repairParagraphs` 之前，合并出的超长行由其按句标点重分段，才能保持「每段 ≤ 200 字」与二次精校幂等。
+- 组件：[`ShelfBookRow`](../src/screens/ShelfScreen/modules/ShelfBookRow/index.tsx:23)、[`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16)。菜单中「本机精校」已实现（另存新书），「AI精校」仍只关闭菜单。
+- 本机精校（纯代码，独立分支模块）：入口 [`BookMoreSheet`](../src/screens/ShelfScreen/modules/BookMoreSheet/index.tsx:16) → 页面 Hook [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:20) → 服务 [`polishBookCopy`](../src/services/shelf/bookPolisher.ts:102)。源书只读，输出 `books/{原名}_本机精校版.txt`，重名经 [`getTargetPath`](../src/services/shelf/booksDir.ts:21) 追加序号；精校中行内显示百分比与「取消」，成功后启动新书解析并刷新书架。
+- 分片调度（不卡 UI 的关键）：[`sliceRunner.ts`](../src/services/shelf/polish/sliceRunner.ts:17) 按字符批 `POLISH_SLICE_CHARS=32KB`、行批 `POLISH_SLICE_LINES=2000` 切片，[`sliceTextChunks`](../src/services/shelf/polish/sliceRunner.ts:82) / [`sliceLines`](../src/services/shelf/polish/sliceRunner.ts:116) 在片间 `setTimeout(0)` 让出主线程、上报进度、检查取消并抛出 [`PolishCancelledError`](../src/services/shelf/polish/sliceRunner.ts:23)。**规则里禁止**：大数组 `shift/unshift`、长串反复 `+=`、每行重建正则。
+  - 规则流水线 [`polishText`](../src/services/shelf/polish/polishText.ts:43)（异步）：[`normalizeText`](../src/services/shelf/polish/normalizeText.ts:132)（BOM / 零宽 / 控制字符 / CRLF / 空白 / 空行）→ [`normalizeWidth`](../src/services/shelf/polish/normalizeWidth.ts:191)（全角字母数字转半角、中文语境半角标点转全角、省略号统一）→ [`repairHeadings`](../src/services/shelf/polish/repairHeadings.ts:232)（行内标题与粘连标题拆成独立行）→ [`joinSentenceLines`](../src/services/shelf/polish/joinSentenceLines.ts:81)（一句话内汉字之间的换行符去掉；两侧任一是空行或标题行则跳过；可用 `options.mergeSentenceLines=false` 关闭）→ [`repairParagraphs`](../src/services/shelf/polish/repairParagraphs.ts:159)（超长行复用 [`splitSentences`](../src/services/reader/chapterLayout.ts:99) 分句，对话独立成段，无标点硬切）→ [`generateChapters`](../src/services/shelf/polish/generateChapters.ts:78)（无标题且超过 3000 字按段落切章插入 `第N章`）。顺序约束：`joinSentenceLines` 必须在 `repairParagraphs` 之前，合并出的超长行由其按句标点重分段，才能保持「每段 ≤ 200 字」与二次精校幂等。每条规则同时导出「行处理器」`createXxxProcessor()`（`push(line)` / `finish()`），同步入口与分片调度共用同一套逐行实现，整篇与分片结果一致。
   - 阈值与标题规则集中在 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)；标题判定 [`headingRules.ts`](../src/services/shelf/polish/headingRules.ts:10) 与解析器同口径；类型见 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:1)。
-  - 不变量：源书只读、不写数据库、不改解析与阅读链路；新书统一 UTF-8 无 BOM / LF；先空文件再 64KB 分块追加，失败只清理目标半成品；规则确定且二次精校幂等。
+  - 不变量：源书只读、不写数据库、不改解析与阅读链路；新书统一 UTF-8 无 BOM / LF；先空文件再 256KB 分块追加，失败或取消只清理目标半成品；流水线全程保持「行数组」形态、最后只 join 一次；规则确定且二次精校幂等。
   - 测试相关：[`textPolish.test.ts`](../__tests__/textPolish.test.ts:1)、[`bookPolisher.test.ts`](../__tests__/bookPolisher.test.ts:1)。
 - 测试相关：[`bookRemover.test.ts`](../__tests__/bookRemover.test.ts)。
 
@@ -120,7 +121,7 @@ AiReaderRN/
 - 浮层与手势：[`useReaderChrome`](../src/screens/ReaderScreen/hooks/useReaderChrome.ts:26) 控制顶栏/翻章栏显隐，[`useSlideVisibility`](../src/screens/ReaderScreen/hooks/useSlideVisibility.ts:21) 做滑入滑出动画，[`useBodyTapGesture`](../src/screens/ReaderScreen/hooks/useBodyTapGesture.ts:25) 区分点击正文与滚动。
 - 页面模块：
   - [`ReaderHeader`](../src/screens/ReaderScreen/modules/ReaderHeader/index.tsx:16)、[`ReaderFooter`](../src/screens/ReaderScreen/modules/ReaderFooter/index.tsx:15)、[`ReaderHint`](../src/screens/ReaderScreen/modules/ReaderHint/index.tsx:27)、[`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52)。
-  - [`ReaderDrawer`](../src/screens/ReaderScreen/modules/ReaderDrawer/index.tsx:49)，内含 [`CatalogTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/CatalogTab.tsx:28) 与 [`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:15)。
+  - [`ReaderDrawer`](../src/screens/ReaderScreen/modules/ReaderDrawer/index.tsx:50)：左侧抽屉，面板为上「内容」下「目录 / 书签 tab」布局，tab 栏自带底部安全区避让；面板内不设关闭按钮，关闭只靠遮罩点击与 Android 返回键。内含 [`CatalogTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/CatalogTab.tsx:30) 与 [`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:18)。
   - [`ReaderSettingsSheet`](../src/screens/ReaderScreen/modules/ReaderSettingsSheet/index.tsx:136) 负责阅读外观弹窗（壁纸行只留齿轮入口，壁纸展示与排序都在设置页）；[`ReaderListenButton`](../src/screens/ReaderScreen/modules/ReaderListenButton/index.tsx:19) 与 [`ReaderListenSheet`](../src/screens/ReaderScreen/modules/ReaderListenSheet/index.tsx:19) 负责听书悬浮按钮与暂停设置栏。
 - 章节跳转与目录/书签编排：[`useReaderNavigation`](../src/screens/ReaderScreen/hooks/useReaderNavigation.ts:21) 统一“目录 / 上一章 / 下一章 / 书签跳转”，跳章统一从章首开始；[`useBookmarks`](../src/screens/ReaderScreen/hooks/useBookmarks.ts:35) 负责书签读写状态。
 - 页面专属类型：`readerChrome.types.ts`（顶栏/翻章栏/空态）、`readerDrawer.types.ts`（抽屉/目录/书签 tab）、`readerBody.types.ts`、`readerNavigation.types.ts` 等；类型按业务拆分，不按 hooks/components 分层。
@@ -140,7 +141,7 @@ AiReaderRN/
 - 数据读写：[`useBookmarks`](../src/screens/ReaderScreen/hooks/useBookmarks.ts:35) → [`bookmarkRepo.ts`](../src/db/bookmarkRepo.ts:16)（`listBookmarks` / [`addBookmark`](../src/db/bookmarkRepo.ts:37) / [`removeBookmark`](../src/db/bookmarkRepo.ts:58)）。书签按段落收藏，`sentenceIndex` 保存段落首句序号作为定位锚点；历史句级书签按段落下标映射，不改变数据库表结构。
 - 摘录：[`createBookmarkExcerpt()`](../src/services/reader/bookmarkText.ts:16) 对整段文本截取最多 60 字，与章节标题一起作为收藏时快照，书签列表不读正文。
 - 交互：点正文呼出 [`ReaderActionBar`](../src/screens/ReaderScreen/modules/ReaderActionBar/index.tsx:52)，拖动正文立即隐藏操作栏；书签目标取“视窗垂直中线所在段落”（[`findParagraphAtViewportCenter`](../src/services/reader/readerScrollMetrics.ts:138)），添加书签只写库、不跳转、不高亮；取消书签清理该段全部书签记录。
-- 跳转：[`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:15) 支持跳转与二次确认删除；跳转复用 [`useReadingRestore.jumpToAnchor`](../src/screens/ReaderScreen/hooks/useReadingRestore.ts:64) 并写入进度，目标段落首句即落点段顶。
+- 跳转：[`BookmarksTab`](../src/screens/ReaderScreen/modules/ReaderDrawer/BookmarksTab.tsx:18) 支持跳转与二次确认删除；跳转复用 [`useReadingRestore.jumpToAnchor`](../src/screens/ReaderScreen/hooks/useReadingRestore.ts:64) 并写入进度，目标段落首句即落点段顶。
 - 样式：已收藏段落整段显示琥珀色加粗下划线，段落第一行左侧绝对定位单个 🔖 图标（同段只显示一个）；书签跳转高亮、朗读高亮都在 [`ReaderParagraph`](../src/screens/ReaderScreen/modules/ReaderParagraph/index.tsx:20) / 其 [`styles.ts`](../src/screens/ReaderScreen/modules/ReaderParagraph/styles.ts:23) 中处理。
 - 限制：书签只按段落收藏，不支持段内句级收藏（点句选中 V09 未实现）。
 - 测试相关：[`bookmarkRepo.test.ts`](../__tests__/bookmarkRepo.test.ts)、[`bookmarkText.test.ts`](../__tests__/bookmarkText.test.ts)、[`readerScrollMetrics.test.ts`](../__tests__/readerScrollMetrics.test.ts)。
@@ -337,12 +338,14 @@ AiReaderRN/
 - 只在页面内使用的私有助手不要单独建文件；跨页面共用组件放 `src/components/`，跨页面共用 Hook 放 `src/hooks/`。
 - 新增数据库字段或表：在 `src/db/migrations.ts` 追加迁移，不改旧迁移；同步更新仓储与测试。
 
-### 修改自动精校规则
+### 修改本机精校规则
 
 - 规则与阈值：`src/services/shelf/polish/` 下的 `normalizeText` / `normalizeWidth` / `repairHeadings` / `joinSentenceLines` / `repairParagraphs` / `generateChapters`，阈值与标题正则改 [`polish.constants.ts`](../src/services/shelf/polish/polish.constants.ts:1)。
-- 统计字段（`repairedHeadings` / `joinedLines` / `splitParagraphs` / `normalizedWidths`）定义在 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:11)，由各规则返回、在 [`polishText`](../src/services/shelf/polish/polishText.ts:22) 汇总。
+- 规则实现形态：每条规则 = 行处理器工厂 `createXxxProcessor()` + 同步入口；改规则只改「逐行处理」，不要为分片另写一套，否则同步与分片结果会不一致。
+- 统计字段（`repairedHeadings` / `joinedLines` / `splitParagraphs` / `normalizedWidths`）定义在 [`polish.types.ts`](../src/services/shelf/polish/types/polish.types.ts:48)，由各规则返回、在 [`polishText`](../src/services/shelf/polish/polishText.ts:43) 汇总；运行钩子与处理器类型在同文件 [`PolishRunHooks`](../src/services/shelf/polish/types/polish.types.ts:11) / [`LineProcessor`](../src/services/shelf/polish/types/polish.types.ts:42)。
+- 性能底线：单次同步片段不超过 [`POLISH_SLICE_CHARS`](../src/services/shelf/polish/sliceRunner.ts:17) / [`POLISH_SLICE_LINES`](../src/services/shelf/polish/sliceRunner.ts:20)，禁止大数组 `shift/unshift`、长串反复 `+=`、每行重建正则；回归用例见 `textPolish.test.ts` 的「大文本线性耗时」。
 - 标题规则必须与解析器 [`chapterIndexBuilder.ts`](../src/services/common/parse/chapterIndexBuilder.ts:16) 同口径；改标题正则后回归 `textPolish.test.ts` 与 `bookParser.test.ts`。
-- IO 与命名在 [`bookPolisher.ts`](../src/services/shelf/bookPolisher.ts:89)（只写新文件），页面编排在 [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:18)，入口在 `BookMoreSheet` / `ShelfScreen`。
+- IO 与命名在 [`bookPolisher.ts`](../src/services/shelf/bookPolisher.ts:102)（只写新文件，写入按 256KB 分块并检查取消），页面编排在 [`useBookPolish`](../src/screens/ShelfScreen/hooks/useBookPolish.ts:20)（进度 + 取消），入口在 `BookMoreSheet` / `ShelfScreen`。
 
 ### 修改音频下载、音频库或音频播放
 
@@ -381,7 +384,7 @@ Jest 的模块桩在 `__mocks__/` 与 `jest.setup.js`；涉及 TTS/设置/解析
 - 历史资料：[`上一版阅读器设计参考文档`](../上一版阅读器设计参考文档/V2功能文档.md:1) 仅作追溯，不要据此假设当前实现；与代码不一致时以代码和本索引为准。
 - 当前明确未实现或仅占位：
   - 阅读页：点句选中 V09。
-  - 书架：导入进度与取消（V04 后半）；AI 精校（自动精校 V31 已实现，「AI精校」菜单仍只关闭；阅读页原「精校」示例入口已随底部操作栏改版移除）。
+  - 书架：导入进度与取消（V04 后半）；AI 精校（本机精校 V31 已实现并改为分片异步，「AI精校」菜单仍只关闭；阅读页原「精校」示例入口已随底部操作栏改版移除）。
   - 听书：音频焦点、长句切块、后台前台服务、跨启动的播放进度持久化；听书位置不写入阅读进度。
   - 音频下载：断点续传、导出/分享、下载并发调节、`chapterStart` 失效后的自动清理。
   - 平台：iOS 端 TTS 与本地音频播放原生模块未实现。

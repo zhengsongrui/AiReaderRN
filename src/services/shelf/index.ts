@@ -8,7 +8,7 @@
  * - 书架扫描：shelfScanner.ts
  * - 导入复制：bookImporter.ts
  * - 删除文件：bookRemover.ts
- * - 自动精校：bookPolisher.ts（纯函数规则在 polish/）
+ * - 本机精校：bookPolisher.ts（纯函数规则与分片调度在 polish/）
  *
  * 此处只做转导出，供页面按“书架能力”统一引用。
  */
@@ -16,4 +16,5 @@
 export { importBookFromPicker } from './bookImporter';
 export { deleteBook } from './bookRemover';
 export { polishBookCopy } from './bookPolisher';
+export { PolishCancelledError } from './polish/sliceRunner';
 export { listShelfBooks } from './shelfScanner';

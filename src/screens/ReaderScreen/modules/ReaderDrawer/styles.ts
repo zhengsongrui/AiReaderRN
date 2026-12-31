@@ -41,16 +41,17 @@ export const styles = StyleSheet.create({
     shadowOffset: { width: 4, height: 0 },
     elevation: 16,
   },
-  // 顶部 tab 行：两个 tab 平分剩余宽度，右侧固定关闭按钮
+  // 底部 tab 行：两个 tab 平分宽度，上边框与内容区分隔；底部安全区留白由组件动态叠加
   tabs: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    height: 48,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E5E6EB',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E5E6EB',
   },
+  // 单个 tab：自身固定 48 高，避免被 tabs 的底部安全区内边距压缩
   tab: {
     flex: 1,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -62,26 +63,16 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1D2129',
   },
-  // 激活指示条：贴在 tab 底部
+  // 激活指示条：贴在 tab 顶部（tab 栏已在面板底部，指示条朝内容区）
   tabIndicator: {
     position: 'absolute',
-    bottom: 0,
+    top: 0,
     width: 24,
     height: 2,
     borderRadius: 1,
     backgroundColor: '#1D2129',
   },
-  close: {
-    width: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeText: {
-    fontSize: 22,
-    lineHeight: 24,
-    color: '#86909C',
-  },
-  // tab 内容区：目录列表或空态撑满剩余高度
+  // tab 内容区：目录列表或空态撑满 tab 栏以外的剩余高度
   content: {
     flex: 1,
   },

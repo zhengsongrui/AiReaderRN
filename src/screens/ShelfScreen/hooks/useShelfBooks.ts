@@ -87,7 +87,7 @@ export function useShelfBooks(): ShelfBooksResult {
     }
   };
 
-  // 重新扫描目录刷新列表：供自动精校等外部操作在生成新书后调用
+  // 重新扫描目录刷新列表：供本机精校等外部操作在生成新书后调用
   const refreshBooks = async () => {
     try {
       setBooks(await listShelfBooks());
